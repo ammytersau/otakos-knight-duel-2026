@@ -1,6 +1,6 @@
 class_name TestRunner
 extends Node
-## Headless engine tests:  godot --headless --path . -- --test
+## Headless engine tests:  godot --headless --path . -- --run-tests
 ## Prints one line per test and exits with code 0 only if all pass.
 
 var game: Game

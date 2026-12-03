@@ -126,7 +126,7 @@ relays when needed. It never runs the game simulation.
 
 * `python3 -m unittest discover -s server`: matchmaking server (codes, the 10
   member and 5 duel limits, challenges, UDP registration, relay, disconnects).
-* `godot --headless --path . -- --test`: determinism, save/load, and rollback
+* `godot --headless --path . -- --run-tests`: determinism, save/load, and rollback
   sessions over a simulated link with latency, jitter and 20% packet loss. Both
   peers are compared against a plain replay of the confirmed inputs.
 * `ci/net_test.sh`: starts the server and has pairs of headless games play

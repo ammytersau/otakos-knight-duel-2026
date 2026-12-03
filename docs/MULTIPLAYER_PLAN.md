@@ -77,7 +77,7 @@ Message list: see the top of `matchmaker.py`.
 * `server/test_matchmaker.py`: 40 tests, including the 10-member and 5-duel
   caps, relay isolation (outsiders can't inject packets) and UDP endpoint
   exchange.
-* `godot --headless -- --test`: determinism over 6000 frames of random play,
+* `godot --headless -- --run-tests`: determinism over 6000 frames of random play,
   save/load/re-simulate, match flow, a forced desync being detected, and
   rollback sessions over an in-memory link with latency, jitter, 20% loss and
   uneven tick rates. Both peers' confirmed states must equal a plain replay of

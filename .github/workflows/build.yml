@@ -60,7 +60,7 @@ jobs:
       - name: Engine tests (determinism, save/load, rollback over a lossy link)
         run: |
           set +e
-          timeout 600 godot --headless --path . -- --test > test.log 2>&1
+          timeout 600 godot --headless --path . -- --run-tests > test.log 2>&1
           code=$?
           set -e
           grep -E "TEST|SCRIPT ERROR|Parse Error|Invalid call|Invalid access|^    " test.log || cat test.log

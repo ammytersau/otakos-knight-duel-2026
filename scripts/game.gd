@@ -76,7 +76,7 @@ func _ready() -> void:
 			sc.out_dir = arg.trim_prefix("--showcase=")
 			add_child(sc)
 			sc.run.call_deferred()
-		elif arg == "--test":
+		elif arg == "--run-tests":
 			var tr := TestRunner.new()
 			tr.game = self
 			add_child(tr)
