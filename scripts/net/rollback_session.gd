@@ -189,7 +189,8 @@ func _should_skip() -> bool:
 # ----------------------------------------------------------------------------
 
 func _send_inputs() -> void:
-	var latest := frame + INPUT_DELAY
+	# Newest local input actually sampled (never send a frame we don't know yet).
+	var latest := frame - 1
 	while _local_inputs.has(latest + 1):
 		latest += 1
 	var start := remote_ack + 1

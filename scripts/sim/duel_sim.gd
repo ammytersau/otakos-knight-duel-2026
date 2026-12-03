@@ -126,7 +126,9 @@ func round_winner() -> int:
 
 func step(input0: int, input1: int) -> void:
 	var inputs: Array[int] = [input0 & InputBits.MASK, input1 & InputBits.MASK]
-	var order: Array[int] = [0, 1] if frame % 2 == 0 else [1, 0]
+	var order: Array[int] = [0, 1]
+	if frame % 2 == 1:
+		order = [1, 0]
 	match phase:
 		Phase.FIGHT:
 			for i in order:
