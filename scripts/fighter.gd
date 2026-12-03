@@ -123,6 +123,7 @@ var iframes := 0.0
 var move_cd := 0.0
 var gb_techable := false
 var stagger_from_parry := false
+var dodge_dir := Vector2i.ZERO
 
 var _slash_fx := 0.0
 var _slash_side := G_TOP
@@ -265,6 +266,7 @@ func try_dodge(dir: Vector2i) -> bool:
 		return false
 	if not _spend(DODGE_COST):
 		return false
+	dodge_dir = dir
 	if game.can_step(cell, dir):
 		cell += dir
 	iframes = IFRAME_TIME
@@ -278,6 +280,8 @@ func try_light() -> bool:
 
 
 func try_heavy() -> bool:
+	if state == S.DODGE and _dodged_forward():
+		return _start_bash(false)   # forward dodge + heavy = shoulder bash
 	if not can_act():
 		return false
 	if _try_parry():
@@ -383,10 +387,22 @@ func try_throw(dir: Vector2i) -> bool:
 	return true
 
 
+## True if the current dodge went toward the opponent.
+func _dodged_forward() -> bool:
+	if opponent == null or dodge_dir == Vector2i.ZERO:
+		return false
+	var to_opp := Vector2(opponent.cell - cell)
+	return to_opp != Vector2.ZERO and Vector2(dodge_dir).dot(to_opp) > 0.0
+
+
 func try_bash() -> bool:
 	var feint := _can_feint()
 	if state != S.IDLE and not feint:
 		return false
+	return _start_bash(feint)
+
+
+func _start_bash(feint: bool) -> bool:
 	var cost := BASH_COST + (FEINT_COST if feint else 0.0)
 	if not _spend(cost):
 		return false

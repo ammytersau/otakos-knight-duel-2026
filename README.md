@@ -15,19 +15,22 @@ and publishes a new release.
 
 ## Controls
 
-| Action | Keys |
-|---|---|
-| Move (8-way, grid) | W A S D |
-| Dodge (i-frames) | Shift + direction (Shift alone = back-step) |
-| Guard left / top / right | J / I / L  (or arrow keys) |
-| Light attack | U or Left Mouse |
-| Heavy attack | O or Right Mouse |
-| Feint (heavy only) | Q |
-| Guard break / counter a guard break | Space |
-| Shoulder bash | E |
-| Throw (while holding a guard break) | a direction |
-| Training mode (AI only defends) | T |
-| Restart / Quit | R / Esc |
+| Action | Keyboard / mouse | Controller (Xbox / PlayStation) |
+|---|---|---|
+| Move (8-way, grid) | W A S D | Left stick |
+| Guard left / top / right | J / I / L (or arrows) | Right stick (closest side) |
+| Light attack | U or Left Mouse | RB / R1 |
+| Heavy attack | O or Right Mouse | RT / R2 |
+| Guard break / counter a guard break | Space | X / Square |
+| Dodge (i-frames) | Shift + direction (Shift alone = back-step) | A / Cross + left stick (A alone = back-step) |
+| Feint (heavy only) | Q | B / Circle |
+| Shoulder bash | E, or forward dodge + Heavy | Dodge toward the rival + RT / R2 |
+| Throw (while holding a guard break) | a direction | Left stick |
+| Training mode (AI only defends) | T | View / Back (Share) |
+| Restart / Quit | R / Esc | Start (Options) / - |
+
+Lock-on is automatic: both knights face each other within 5 tiles.
+The HUD help text switches to controller buttons once you use a pad.
 
 ## Rules
 
@@ -49,7 +52,7 @@ and publishes a new release.
   while the target is recovering cannot be countered. Attacks in wind-up
   bounce it. After it lands, throw the target 2 tiles (into a wall: **wall
   splat**, long stun) or hit them freely.
-* **Shoulder bash**: unblockable, 0.4 s wind-up, lunges 1 tile if the target
+* **Shoulder bash** (E, or dodge toward the rival then Heavy): unblockable, 0.4 s wind-up, lunges 1 tile if the target
   is 2 tiles away. It knocks the target back and staggers them (guaranteed
   light; wall splat gives a guaranteed heavy). Dodge it, or it whiffs and
   leaves you open for 0.9 s.
@@ -67,3 +70,5 @@ and publishes a new release.
 * `scripts/hud.gd`, `scripts/float_text.gd`: UI
 
 Tuning constants are at the top of `fighter.gd`.
+
+See [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) for the plan to add online peer-to-peer play.

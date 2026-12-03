@@ -16,6 +16,8 @@ const MAP: Array[String] = [
 const PLAYER_START := Vector2i(2, 4)
 const ENEMY_START := Vector2i(9, 3)
 const INPUT_BUFFER := 0.18
+const STICK_DEADZONE := 0.5
+const GUARD_STICK_THRESHOLD := 0.6
 
 ## When true, _process does nothing and the caller drives step() (used by tests).
 var manual := false
@@ -31,6 +33,7 @@ var hud: Hud
 var game_over := false
 var result_text := ""
 var training := false
+var using_pad := false   ## last input came from a gamepad (switches the HUD help text)
 
 var _buffered := ""
 var _buffer_time := 0.0
@@ -196,6 +199,9 @@ func _handle_player_input(delta: float) -> void:
 		p.set_guard(Fighter.G_TOP)
 	if Input.is_action_just_pressed("guard_right"):
 		p.set_guard(Fighter.G_RIGHT)
+	var stick_guard := _read_guard_stick()
+	if stick_guard != -1:
+		p.set_guard(stick_guard)
 	if Input.is_action_just_pressed("feint"):
 		p.try_feint()
 
@@ -262,28 +268,31 @@ func popup(text: String, at: Vector2, color: Color) -> void:
 # ============================================================================
 
 func _setup_input() -> void:
-	_add_keys("move_up", [KEY_W])
-	_add_keys("move_down", [KEY_S])
-	_add_keys("move_left", [KEY_A])
-	_add_keys("move_right", [KEY_D])
-	_add_keys("dodge", [KEY_SHIFT])
-	_add_keys("guard_left", [KEY_J, KEY_LEFT])
-	_add_keys("guard_top", [KEY_I, KEY_UP])
-	_add_keys("guard_right", [KEY_L, KEY_RIGHT])
-	_add_keys("light", [KEY_U], [MOUSE_BUTTON_LEFT])
-	_add_keys("heavy", [KEY_O], [MOUSE_BUTTON_RIGHT])
-	_add_keys("guard_break", [KEY_SPACE])
-	_add_keys("bash", [KEY_E])
-	_add_keys("feint", [KEY_Q])
-	_add_keys("restart", [KEY_R])
-	_add_keys("toggle_training", [KEY_T])
-	_add_keys("quit", [KEY_ESCAPE])
+	# Keyboard / mouse, plus a gamepad layout modelled on the usual
+	# three-direction-guard console scheme (Xbox names; PlayStation equivalents in README).
+	_add_input("move_up", [KEY_W], [], [], [[JOY_AXIS_LEFT_Y, -1.0]])
+	_add_input("move_down", [KEY_S], [], [], [[JOY_AXIS_LEFT_Y, 1.0]])
+	_add_input("move_left", [KEY_A], [], [], [[JOY_AXIS_LEFT_X, -1.0]])
+	_add_input("move_right", [KEY_D], [], [], [[JOY_AXIS_LEFT_X, 1.0]])
+	_add_input("dodge", [KEY_SHIFT], [], [JOY_BUTTON_A])
+	_add_input("guard_left", [KEY_J, KEY_LEFT])
+	_add_input("guard_top", [KEY_I, KEY_UP])
+	_add_input("guard_right", [KEY_L, KEY_RIGHT])
+	_add_input("light", [KEY_U], [MOUSE_BUTTON_LEFT], [JOY_BUTTON_RIGHT_SHOULDER])
+	_add_input("heavy", [KEY_O], [MOUSE_BUTTON_RIGHT], [], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
+	_add_input("guard_break", [KEY_SPACE], [], [JOY_BUTTON_X])
+	_add_input("bash", [KEY_E])
+	_add_input("feint", [KEY_Q], [], [JOY_BUTTON_B])
+	_add_input("restart", [KEY_R], [], [JOY_BUTTON_START])
+	_add_input("toggle_training", [KEY_T], [], [JOY_BUTTON_BACK])
+	_add_input("quit", [KEY_ESCAPE])
 
 
-func _add_keys(action: String, keys: Array, mouse_buttons: Array = []) -> void:
+func _add_input(action: String, keys: Array, mouse_buttons: Array = [],
+		joy_buttons: Array = [], joy_axes: Array = []) -> void:
 	if InputMap.has_action(action):
 		return
-	InputMap.add_action(action)
+	InputMap.add_action(action, STICK_DEADZONE)
 	for k in keys:
 		var ev := InputEventKey.new()
 		ev.physical_keycode = k
@@ -292,6 +301,40 @@ func _add_keys(action: String, keys: Array, mouse_buttons: Array = []) -> void:
 		var mb := InputEventMouseButton.new()
 		mb.button_index = b
 		InputMap.action_add_event(action, mb)
+	for jb in joy_buttons:
+		var jev := InputEventJoypadButton.new()
+		jev.button_index = jb
+		InputMap.action_add_event(action, jev)
+	for ax in joy_axes:
+		var jm := InputEventJoypadMotion.new()
+		jm.axis = ax[0]
+		jm.axis_value = ax[1]
+		InputMap.action_add_event(action, jm)
+
+
+## Right stick picks the guard closest to where it points (down = no change).
+func _read_guard_stick() -> int:
+	var v := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if v.length() < GUARD_STICK_THRESHOLD:
+		return -1
+	var a := rad_to_deg(v.angle())   # 0 = right, -90 = up, +-180 = left
+	if a >= -135.0 and a <= -45.0:
+		return Fighter.G_TOP
+	if a > -45.0 and a < 60.0:
+		return Fighter.G_RIGHT
+	if a < -135.0 or a > 120.0:
+		return Fighter.G_LEFT
+	return -1
+
+
+func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton:
+		using_pad = true
+	elif event is InputEventJoypadMotion:
+		if absf((event as InputEventJoypadMotion).axis_value) > STICK_DEADZONE:
+			using_pad = true
+	elif event is InputEventKey or event is InputEventMouseButton:
+		using_pad = false
 
 
 # ============================================================================

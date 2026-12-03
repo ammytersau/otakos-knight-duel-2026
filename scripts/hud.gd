@@ -20,13 +20,19 @@ func _draw() -> void:
 
 	var mode := "TRAINING - rival only defends" if game.training else "DUEL"
 	draw_string(font, Vector2(0, PANEL_Y + 24), mode, HORIZONTAL_ALIGNMENT_CENTER, W, 15, Color(1, 0.9, 0.6))
-	draw_string(font, Vector2(0, PANEL_Y + 42), "T: toggle training   R: restart", HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(0.6, 0.6, 0.65))
+	draw_string(font, Vector2(0, PANEL_Y + 42), "View/Back: toggle training   Start: restart" if game.using_pad else "T: toggle training   R: restart", HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(0.6, 0.6, 0.65))
 
 	var lines := [
 		"Move WASD   Dodge Shift+dir   Guard J / I / L (or arrows)   Light U / LMB   Heavy O / RMB",
-		"Guard Break Space (press when grabbed to counter)   Shoulder Bash E   Feint heavy: Q, or Space / E",
+		"Guard Break Space (press when grabbed to counter)   Bash E or forward dodge + Heavy   Feint Q",
 		"Block: match your guard to the red side above the rival.  Parry: Heavy into it while its ring is gold.",
 	]
+	if game.using_pad:
+		lines = [
+			"Move L-stick   Guard R-stick   Light RB   Heavy RT   Guard Break X   Dodge A + L-stick   Feint B",
+			"Shoulder Bash: dodge toward the rival + RT   Counter GB: X when grabbed   Throw: L-stick after a GB",
+			"Block: match your guard to the red side above the rival.  Parry: Heavy into it while its ring is gold.",
+		]
 	for i in lines.size():
 		draw_string(font, Vector2(0, PANEL_Y + 90 + i * 15), lines[i], HORIZONTAL_ALIGNMENT_CENTER, W, 12, Color(0.8, 0.8, 0.85))
 
