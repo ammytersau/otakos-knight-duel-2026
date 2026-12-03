@@ -1,138 +1,95 @@
-# Plan: online peer-to-peer multiplayer
+# Online multiplayer: design (implemented)
 
-Goal: two players duel over the internet with no game server in the middle.
-It should feel as responsive as playing the AI, because blocks and parries
-depend on 0.3 s timings.
+Goal: two players duel over the internet and it feels as responsive as playing
+the AI, because blocks and parries depend on 0.3 s timings. This document was
+the plan and now describes what is built. All phases below are done.
 
-## Approach
+## Model: inputs only, deterministic simulation, rollback
 
-**Send only inputs. Both machines run the same deterministic simulation.**
-A duel has just two fighters and a few dozen state fields, so this is the
-standard fighting-game model and it fits well:
+* `DuelSim` (`scripts/sim/`) owns all game rules. It is stepped exactly 60
+  times per second with one 16-bit input per player (`InputBits`: move
+  direction, selected guard, held buttons). It uses integers only (frames,
+  HP, stamina x10), so every machine computes identical results.
+* The two players' inputs are applied in an order that alternates each frame.
+  When two actions resolve on the same frame, both read the state from the
+  start of the frame and their effects are applied afterwards. This makes
+  trades fair, so neither side wins just by being processed first.
+* State save/load is a flat `PackedInt64Array` (~75 numbers). The checksum is
+  32-bit FNV-1a over it.
+* Combat text is a sim *event*. After a rollback the same events are produced
+  again, so the view shows each (frame, fighter, text) once.
 
-* Each frame, each peer sends its own input (a few bytes).
-* Both peers step the identical simulation with both inputs, frame by frame.
-* Nobody sends positions or HP. If both simulations stay identical, both
-  screens agree.
+`RollbackSession` (`scripts/net/rollback_session.gd`), GGPO-style:
 
-We get there in two stages:
-
-1. **Delay-based lockstep.** Each local input is applied N frames in the
-   future, and a peer waits until it has the other player's input for a frame
-   before stepping. This is simple and correct, but it adds input lag of about
-   half the ping and stutters when packets are late.
-2. **Rollback (GGPO-style).** A peer never waits. When the remote input is
-   missing it predicts "same as last frame". When the real input arrives and
-   differs, it restores the saved state for that frame and re-simulates up to
-   now. Local input stays instant. Rollback is cheap here because a snapshot is
-   only two fighters.
-
-## What has to change in the current code
-
-| Today | Needed | Why |
+| Setting | Value | Why |
 |---|---|---|
-| `step(delta)` driven by `_process` with variable `delta` | Fixed 60 Hz tick (`_physics_process`, or an accumulator) | Both peers must run identical frames |
-| Timers are float seconds (`state_time`, `iframes`, …) | Integer frame counters (0.3 s = 18 frames) | Removes float drift and makes snapshots exact |
-| Stamina and HP are floats | Integers (stamina ×10 if finer steps are needed) | Same reason |
-| `Game` reads `Input` directly for the player | Per-frame `InputFrame` (move dir, guard, button bits) per player | The simulation must depend only on inputs |
-| Combat text and slash effects are spawned inside the simulation | Simulation emits events; a separate layer draws them | With rollback, frames are re-simulated and effects would spawn twice |
-| `is_player` decides which way indicators are mirrored | `local_viewer` flag, used only for drawing | Each client mirrors the *other* player's guard |
-| The fighter ticked first resolves first | Two phases: collect all impacts for a frame, then apply them | Simultaneous guard breaks or trades shouldn't favour player 1 |
-| `randf()` in the AI | AI disabled online; any sim randomness uses a seeded RNG | Determinism |
+| Input delay | 2 frames | hides ~33 ms of latency with no rollback at all |
+| Max prediction | 8 frames | caps a rollback at 8 re-simulated frames; stall beyond |
+| Redundancy | every packet carries all un-acked inputs (up to 32) | loss and reordering need no resends |
+| Time sync | the peer that is ahead skips a frame now and then | keeps rollbacks small and even |
+| Desync check | checksum of a confirmed frame every 30 frames | reported on screen, never silent |
+| Disconnect | 5 s without packets, or an explicit quit packet | |
 
-The visual movement smoothing (`position.move_toward`) already sits outside the
-simulation's logic, so it can stay as it is.
+Prediction is "same input as the last confirmed one". When the real input
+differs, the session loads the saved state for that frame and re-simulates
+to the present within the same tick.
 
-## Transport
+## Connecting
 
-| Option | NAT traversal | Notes |
-|---|---|---|
-| `ENetMultiplayerPeer`, direct IP | None. The host forwards a UDP port | Easiest. Use it for LAN and early development |
-| `WebRTCMultiplayerPeer` | STUN, plus TURN as a fallback | True P2P for most players. Needs a small signaling server to swap connection offers (a few dozen lines of WebSocket code), and TURN relay hosting for the minority behind strict NATs. Desktop builds need the webrtc-native GDExtension; Web exports have it built in |
-| Steam networking (GodotSteam) | Handled by Steam relays | Best choice if the game ships on Steam. Also gives lobbies and invites |
+Three transports implement `NetTransport` (`send(bytes)`, `poll()`):
 
-**Recommendation:** ENet first (phases 1–3). Then WebRTC if the game stays
-free and open, or Steam if it ships there. Keep the netcode behind a small
-`Transport` interface (`send(bytes)`, `poll() -> packets`) so switching is a
-local change.
+1. **UDP, hole punched** (lobby default). On `duel_start` each game sends
+   `KDREG|token|lan_ip|lan_port` to the server's UDP port. The server records
+   the public address it saw and sends both players each other's public and
+   LAN endpoints over TCP. Both then send `KDPUNCH` to both candidates. The
+   first endpoint that answers (`KDACK`) becomes the link. This handles typical
+   home NATs and same-LAN players.
+2. **Server relay** (fallback). If punching hasn't succeeded within 6 s,
+   either side sends `relay_request` and the server tells both sides to
+   switch. Packets then travel base64-encoded inside the lobby TCP connection.
+   This always works but adds latency.
+3. **Direct IP.** The host binds a UDP port (default 24690). The joiner sends
+   `KDHELLO|protocol` until the host answers `KDWELCOME|protocol|first_to`.
+   The host plays side 0.
 
-**Packet design:** use unreliable, unordered packets rather than RPCs. Each
-packet carries the sender's inputs for its last N unacknowledged frames, plus
-the latest frame it has received from the other peer (the ack). Repeating
-recent inputs covers packet loss without resends.
+## Matchmaking server (`server/matchmaker.py`)
 
-## Phases
+Python 3 standard library only (asyncio). TCP 24680 carries newline-delimited
+JSON. UDP 24681 is only for endpoint discovery.
 
-Sizes are relative: S < M < L.
+* Lobby codes are 6 characters from `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, which
+  leaves out look-alikes (0/O, 1/I). Codes are case-insensitive when joining.
+* A lobby holds at most **10 members** and **5 simultaneous duels**. Empty
+  lobbies are deleted.
+* Challenge flow: `challenge` -> `challenge` (to target) -> `respond` ->
+  `duel_start` to both (side, opponent, first_to, per-player UDP token).
+  Challenges expire after 30 s. Players already dueling can't be challenged.
+* A duel ends when either player sends `duel_end`, leaves or disconnects.
+  Both players go back to idle in the lobby.
+* Names are sanitised. Malformed messages get an `error` reply and don't drop
+  the connection. Clients must say `hello` with the right protocol version
+  first.
 
-### Phase 0: deterministic core (M)
-* Move all game rules into a `DuelSim` that has no nodes and no `Input`, and
-  takes `step(inputs: [InputFrame, InputFrame])`.
-* Convert timers and resources to integer frames and integers.
-* Add `save_state() -> PackedByteArray`, `load_state()` and `checksum()`.
-* Add an input recorder and replayer.
-* **Done when:** a recorded match replays to the same checksum on every frame,
-  and save → step k frames → load → step k frames gives the same checksum.
-  Add both as headless tests in the existing GitHub Actions workflow.
-
-### Phase 1: local versus (S)
-* Two players on one machine, either two controllers or keyboard plus a
-  controller.
-* Proves the input abstraction and the per-viewer mirroring, and is a useful
-  feature on its own.
-
-### Phase 2: online lockstep over ENet (M)
-* Host / Join screen (IP and port). Handshake checks the game version and a
-  build hash, then assigns sides.
-* Synchronised start: the host picks a start frame and both peers count down
-  to it.
-* Input delay is configurable (start with 3 frames).
-* Every 30 frames the peers exchange checksums; on a mismatch, show
-  "DESYNC" and write both input logs to disk.
-* Handle timeouts and disconnects, and add a rematch button.
-
-### Phase 3: rollback (L)
-* Keep a ring buffer of the last ~10 frames of state and inputs.
-* Predict missing remote input as a repeat of the last one, then roll back and
-  re-simulate when the real input differs.
-* Combat text and effects play only on the first simulation of a frame, and
-  are cancelled if a rollback removes the event.
-* Frame advantage sync: the peer that is ahead slows down slightly so neither
-  side rolls back far.
-* Show ping and rollback frames in a debug overlay.
-* An off-the-shelf rollback addon for Godot could replace much of this phase,
-  for example the community "Godot Rollback Netcode" addon. Check it supports
-  the Godot 4 version in use before committing to it.
-
-### Phase 4: internet play (M)
-* WebRTC: signaling server, room codes ("join ABCD"), STUN, TURN fallback.
-* Or Steam: lobbies, friend invites, Steam networking as the transport.
-
-### Phase 5: polish (S–M)
-* Reconnect grace period, replays saved from input logs, spectating (send
-  inputs to a third peer), and a ranked/casual split if wanted.
+Message list: see the top of `matchmaker.py`.
 
 ## Testing
 
-* **CI:** the Phase 0 determinism tests run on every push.
-* **Locally:** run two instances (Godot: *Debug → Run Multiple Instances*)
-  connected over localhost.
-* **Bad networks:** simulate latency, jitter and loss with `tc netem` on Linux
-  or *clumsy* on Windows. Targets: 150 ms ping, 5% loss, and play still feels
-  fair.
-* **Soak test:** two headless peers feeding random inputs to each other for
-  thousands of frames, failing on any checksum mismatch.
+* `server/test_matchmaker.py`: 40 tests, including the 10-member and 5-duel
+  caps, relay isolation (outsiders can't inject packets) and UDP endpoint
+  exchange.
+* `godot --headless -- --test`: determinism over 6000 frames of random play,
+  save/load/re-simulate, match flow, a forced desync being detected, and
+  rollback sessions over an in-memory link with latency, jitter, 20% loss and
+  uneven tick rates. Both peers' confirmed states must equal a plain replay of
+  the same inputs.
+* `ci/net_test.sh`: real headless game instances play each other through
+  the server (punch and forced relay) and by direct IP. Each one must run 1500
+  frames with matching checksums.
 
-## Risks
+## Known limits / next steps
 
-* **Float determinism across machines and OSes:** largely removed by using
-  integer frames and resources. Avoid trig and `lerp` inside the simulation;
-  they are fine in drawing code.
-* **Cheating:** in P2P lockstep a peer can only send inputs, so it can't fake
-  HP or positions. It could run an input bot (for example, a perfect reaction
-  blocker). There is no full fix without a server; accept it for casual play.
-* **Fairness on simultaneous actions:** fixed by the two-phase impact
-  resolution in Phase 0.
-* **Rollback visual glitches:** in a long rollback, a knight can visibly snap
-  between tiles. The movement smoothing already softens this, and a frame
-  advantage limit keeps rollbacks short.
+* Symmetric NATs (some mobile and corporate networks) can't be punched, so
+  they use the relay.
+* The relay runs over TCP, so a lost packet delays everything behind it. A UDP
+  relay would be smoother.
+* No spectators, no ranked matchmaking, no reconnect after a drop.

@@ -1,6 +1,6 @@
 name: Build
 
-# Every push to main: smoke-test + build (downloadable as workflow artifacts).
+# Every push to main: tests + build (downloadable as workflow artifacts).
 # Pushing a tag like v0.1.0: same, then publish a GitHub Release with the builds.
 on:
   push:
@@ -54,6 +54,32 @@ jobs:
             exit 1
           fi
 
+      - name: Matchmaking server tests
+        run: python3 -m unittest discover -s server -v
+
+      - name: Engine tests (determinism, save/load, rollback over a lossy link)
+        run: |
+          set +e
+          timeout 600 godot --headless --path . -- --test > test.log 2>&1
+          code=$?
+          set -e
+          grep -E "TEST|SCRIPT ERROR|Parse Error|Invalid call|Invalid access|^    " test.log || cat test.log
+          if grep -Eq "SCRIPT ERROR|Parse Error|Invalid call|Invalid access" test.log; then
+            echo "::error::Script errors during tests"
+            exit 1
+          fi
+          test "$code" -eq 0
+
+      - name: Online tests (lobby + hole punch, relay, direct IP)
+        run: ci/net_test.sh "$RUNNER_TEMP/net-test-logs"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: net-test-logs
+          path: ${{ runner.temp }}/net-test-logs
+          if-no-files-found: ignore
+
       - name: Screenshots (scripted showcase on a virtual display)
         run: |
           sudo apt-get update -q
@@ -70,7 +96,7 @@ jobs:
           fi
           count=$(ls "$RUNNER_TEMP"/screenshots/*.png | wc -l)
           echo "Saved $count screenshots"
-          test "$count" -eq 9
+          test "$count" -eq 10
 
       - uses: actions/upload-artifact@v4
         with:

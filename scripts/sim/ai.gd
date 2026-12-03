@@ -1,11 +1,15 @@
 class_name DuelAI
-extends Node
-## Reactive opponent. Reads the player's actions with a human-ish reaction
-## delay and a chance to guess wrong, so it can be beaten by mix-ups.
+extends RefCounted
+## Reactive offline opponent. It reads the player's actions with a human-ish
+## reaction delay and a chance to guess wrong, so it can be beaten by mix-ups.
+## It drives its fighter through the same commands the inputs use. Offline
+## only: it uses randomness, so it is never part of a networked match.
+
+const DT := 1.0 / 60.0
 
 var me: Fighter
 var foe: Fighter
-var game: Game
+var sim: DuelSim
 var training := false   ## only defends, never attacks
 
 var _think := 1.0
@@ -21,7 +25,13 @@ var _hold_decided := false
 var _hold_timer := -1.0
 var _hold_choice := ""
 var _feint_plan := ""       # "", "gb" or "bash": feint the current heavy into this
-var _feint_at := 0.0
+var _feint_at := 0
+
+
+func _init(sim_: DuelSim, my_index: int) -> void:
+	sim = sim_
+	me = sim.fighters[my_index]
+	foe = me.opponent
 
 
 ## Forget all pending reactions and plans (new round).
@@ -40,25 +50,26 @@ func reset() -> void:
 	_feint_plan = ""
 
 
-func update(delta: float) -> void:
+## Call once per simulation frame, before DuelSim.step().
+func update() -> void:
 	if me.is_dead() or foe.is_dead():
 		return
-	_defend(delta)
-	_handle_grabs(delta)
+	_defend()
+	_handle_grabs()
 	if not training:
-		_attack(delta)
+		_attack()
 
 
 # ----------------------------------------------------------------------------
 # Defence
 # ----------------------------------------------------------------------------
 
-func _defend(delta: float) -> void:
+func _defend() -> void:
 	# React to a new incoming light/heavy.
 	if foe.state == Fighter.S.WINDUP and foe.action_id != _seen_attack:
 		_seen_attack = foe.action_id
 		var correct := Fighter.mirror(foe.attack_dir)
-		var heavy := foe.attack_kind == "heavy"
+		var heavy := foe.attack_kind == Fighter.KIND_HEAVY
 		var p_block := (0.88 if heavy else 0.72) + (0.1 if training else 0.0)
 		if foe.chain_idx > 0:
 			p_block -= 0.1
@@ -71,14 +82,14 @@ func _defend(delta: float) -> void:
 			and randf() < (0.35 if heavy else 0.15)
 
 	if _guard_timer >= 0.0:
-		_guard_timer -= delta
+		_guard_timer -= DT
 		if _guard_timer < 0.0:
 			me.set_guard(_guard_target)
 
 	if _parry_planned:
 		if foe.state != Fighter.S.WINDUP or foe.action_id != _seen_attack:
 			_parry_planned = false
-		elif foe.state_time <= Fighter.PARRY_WINDOW * 0.75 \
+		elif foe.state_time <= int(Fighter.PARRY_WINDOW * 0.75) \
 				and me.guard == Fighter.mirror(foe.attack_dir) and me.state == Fighter.S.IDLE:
 			_parry_planned = false
 			me.try_heavy()
@@ -89,7 +100,7 @@ func _defend(delta: float) -> void:
 		if randf() < (0.55 if training else 0.4):
 			_dodge_timer = randf_range(0.1, 0.2)
 	if _dodge_timer >= 0.0:
-		_dodge_timer -= delta
+		_dodge_timer -= DT
 		if _dodge_timer < 0.0:
 			var d := foe.cell - me.cell
 			var away := Vector2i(signi(d.x), signi(d.y))
@@ -99,7 +110,7 @@ func _defend(delta: float) -> void:
 				options = [-side, side, -away]
 			var dodged := false
 			for o in options:
-				if game.can_step(me.cell, o):
+				if sim.can_step(me.cell, o):
 					dodged = me.try_dodge(o)
 					break
 			if not dodged:
@@ -110,13 +121,13 @@ func _defend(delta: float) -> void:
 # Guard breaks: countering and follow-ups
 # ----------------------------------------------------------------------------
 
-func _handle_grabs(delta: float) -> void:
+func _handle_grabs() -> void:
 	if me.state == Fighter.S.GB_CAUGHT:
 		if not _tech_decided:
 			_tech_decided = true
 			_tech_timer = randf_range(0.1, 0.28) if randf() < (0.5 if training else 0.4) else -1.0
 		if _tech_timer >= 0.0:
-			_tech_timer -= delta
+			_tech_timer -= DT
 			if _tech_timer < 0.0:
 				me.try_guard_break()
 	else:
@@ -129,7 +140,7 @@ func _handle_grabs(delta: float) -> void:
 			_hold_timer = randf_range(0.08, 0.2)
 			var r := randf()
 			_hold_choice = "throw" if r < 0.35 else ("heavy" if r < 0.7 else "light")
-		_hold_timer -= delta
+		_hold_timer -= DT
 		if _hold_timer < 0.0:
 			match _hold_choice:
 				"throw":
@@ -150,11 +161,11 @@ func _handle_grabs(delta: float) -> void:
 # Offence
 # ----------------------------------------------------------------------------
 
-func _attack(delta: float) -> void:
-	_think -= delta
+func _attack() -> void:
+	_think -= DT
 
 	# Planned feint out of a heavy wind-up.
-	if _feint_plan != "" and me.state == Fighter.S.WINDUP and me.attack_kind == "heavy":
+	if _feint_plan != "" and me.state == Fighter.S.WINDUP and me.attack_kind == Fighter.KIND_HEAVY:
 		if me.state_time <= _feint_at:
 			var plan := _feint_plan
 			_feint_plan = ""
@@ -169,38 +180,37 @@ func _attack(delta: float) -> void:
 	if me.state != Fighter.S.IDLE:
 		return
 
-	var dist := Game.cheb(me.cell, foe.cell)
-	var reach := game.in_reach(me.cell, foe.cell)
+	var dist := DuelSim.cheb(me.cell, foe.cell)
+	var reach := sim.in_reach(me.cell, foe.cell)
 
 	# Punish a defenceless opponent.
-	var punishable := foe.state == Fighter.S.STAGGER or foe.state == Fighter.S.GUARD_BROKEN
-	if punishable:
+	if foe.state == Fighter.S.STAGGER or foe.state == Fighter.S.GUARD_BROKEN:
 		if reach:
 			me.set_guard(randi() % 3)
-			if foe.state_time > Fighter.HEAVY_WINDUP + 0.1:
+			if foe.state_time > Fighter.HEAVY_WINDUP + 6:
 				me.try_heavy()
 			else:
 				me.try_light()
 		else:
-			me.try_move(game.next_step_toward(me.cell, foe.cell))
+			me.try_move(sim.next_step_toward(me.cell, foe.cell))
 		return
-	if foe.state == Fighter.S.RECOVERY and foe.state_time > 0.4 and reach:
+	if foe.state == Fighter.S.RECOVERY and foe.state_time > 24 and reach:
 		me.try_guard_break()
 		_think = randf_range(0.3, 0.7)
 		return
 
 	if not reach:
-		if dist == 2 and _think <= 0.0 and randf() < 0.3 and me.stamina > 40.0:
+		if dist == 2 and _think <= 0.0 and randf() < 0.3 and me.stamina > 400:
 			me.try_bash()   # lunging bash
 			_think = randf_range(0.5, 1.0)
 			return
-		me.try_move(game.next_step_toward(me.cell, foe.cell))
+		me.try_move(sim.next_step_toward(me.cell, foe.cell))
 		return
 
 	if _think > 0.0:
 		return
 	_think = randf_range(0.35, 0.95)
-	if me.stamina < 25.0 and randf() < 0.7:
+	if me.stamina < 250 and randf() < 0.7:
 		return   # catch its breath, keep blocking
 
 	var roll := randf()
@@ -218,7 +228,7 @@ func _attack(delta: float) -> void:
 		_pick_dir()
 		if me.try_heavy() and me.state == Fighter.S.WINDUP:
 			_feint_plan = "gb" if randf() < 0.6 else "bash"
-			_feint_at = randf_range(Fighter.FEINT_CUTOFF + 0.08, 0.6)
+			_feint_at = randi_range(Fighter.FEINT_CUTOFF + 5, 36)
 	else:
 		_think = randf_range(0.6, 1.2)   # hold and watch
 

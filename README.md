@@ -2,8 +2,12 @@
 
 A top-down, tile-based duel built on a **three-direction guard system**
 (left / top / right). Movement steps tile by tile like an RPG Maker map. Combat
-runs in real time because blocks and parries depend on timing. You play one
-original two-handed longsword knight against an AI copy of the same knight.
+runs in real time because blocks and parries depend on timing. Both players use
+the same original two-handed longsword knight.
+
+**Modes:** versus AI, training (the AI only defends), local versus (keyboard vs
+controller), and **online** with rollback netcode: join a lobby with a
+6-character code, or connect by direct IP.
 
 All art is drawn in code, so there are no assets to import.
 Open the folder in Godot 4.3 or newer and press **F5**.
@@ -26,22 +30,18 @@ and publishes a new release.
 | Feint (heavy only) | Q | B / Circle |
 | Shoulder bash | E, or forward dodge + Heavy | Dodge toward the rival + RT / R2 |
 | Throw (while holding a guard break) | a direction | Left stick |
-| Training mode (AI only defends) | T | View / Back (Share) |
-| Back to match setup / Quit | R / Esc | Start (Options) / - |
-
-**Match setup.** Every match starts on a setup screen where you choose
-**first to N** round wins, from 1 to 99:
-
-| Setup / results | Keyboard | Controller |
-|---|---|---|
-| Change by 1 | A / D or Left / Right | D-pad or left stick left / right |
-| Change by 10 | W / S or Up / Down | D-pad or left stick up / down |
-| Start match | Enter or Space | A / Cross or Start |
+| Training mode on/off (vs AI) | T | View / Back (Share) |
+| Menu / leave the match | Esc | Start (Options) |
 | Rematch (results screen) | Enter or Space | A / Cross |
-| Back to setup (results screen) | R or Backspace | B / Circle |
+| Leave (results screen) | Esc or Backspace | B / Circle |
 
-Hold a direction to change the number quickly. Each round starts with full
-health and stamina. A double KO scores for nobody.
+In local versus, player 1 uses the keyboard and player 2 the first controller.
+
+**Match setup.** The main menu has a **first to N** chooser (1 to 99 round
+wins, buttons for -10 / -1 / +1 / +10) and the mode buttons. Menus work with
+the mouse, the arrow keys + Enter, or the d-pad + A. Each round starts with full
+health and stamina. A double KO scores for nobody. When a match ends, both
+players must confirm to start a rematch.
 
 Lock-on is automatic: both knights face each other within 5 tiles.
 The HUD help text switches to controller buttons once you use a pad.
@@ -76,13 +76,81 @@ The HUD help text switches to controller buttons once you use a pad.
   broken cannot be bashed or grabbed again. The only exception is a parry
   stagger, which allows a guard break.
 
+## Online play
+
+Online matches use **rollback netcode**: only inputs are sent, both machines
+run the same deterministic simulation, your own inputs are applied after a
+fixed 2-frame delay, and the opponent's missing inputs are predicted. When a
+prediction turns out wrong the game rewinds to that frame and replays up to
+the present (at most 8 frames). The HUD shows the connection type, ping and
+the size of the last rollback. Both peers exchange state checksums twice a
+second, so a desync is reported instead of going unnoticed.
+
+### Lobby (6-character codes)
+
+1. Someone runs the matchmaking server (below).
+2. **Online Lobby** -> enter your name and the server address (`host:port`) ->
+   **Connect**.
+3. **Create a lobby** to get a code like `K7QX2M`, or type a friend's code and
+   **Join**. A lobby holds up to **10 people** and up to **5 duels at the same
+   time**.
+4. Select an idle player and **Challenge** them (with your first-to setting).
+   They accept or decline.
+
+When a duel starts, the two games try to connect directly over UDP (hole
+punching through home routers). If that fails within 6 seconds, the match
+falls back to being relayed through the server, which always works but adds
+some latency. Leaving a duel puts both players back in the lobby.
+
+### Direct IP
+
+**Direct IP** -> **Host** opens a UDP port (default 24690). The other player
+enters `your.ip.address:24690` and presses **Join**. Over the internet the host
+must forward that UDP port on their router. On a LAN it works as is. The host's
+first-to setting is used.
+
+### Running the matchmaking server
+
+The server is one Python file with no dependencies (Python 3.9+):
+
+```
+python3 server/matchmaker.py --port 24680 --udp-port 24681
+```
+
+Open TCP 24680 (lobby messages and the relay) and UDP 24681 (used to find each
+player's public address for hole punching) on the server's firewall. Players
+connect with `server-address:24680`. The server only introduces players and
+relays when needed. It never runs the game simulation.
+
+## Testing
+
+* `python3 -m unittest discover -s server`: matchmaking server (codes, the 10
+  member and 5 duel limits, challenges, UDP registration, relay, disconnects).
+* `godot --headless --path . -- --test`: determinism, save/load, and rollback
+  sessions over a simulated link with latency, jitter and 20% packet loss. Both
+  peers are compared against a plain replay of the confirmed inputs.
+* `ci/net_test.sh`: starts the server and has pairs of headless games play
+  real online matches against each other: lobby with hole punching, lobby with
+  the relay, and direct IP.
+
+All of these run in CI on every push.
+
 ## Files
 
-* `scripts/fighter.gd`: fighter state machine, all timing and combat rules, drawing
-* `scripts/game.gd`: grid, walls, pathing, input map (created in code), match flow
-* `scripts/ai.gd`: reactive AI (reaction delay, guessing, parries, feints, counters)
-* `scripts/hud.gd`, `scripts/float_text.gd`: UI
+* `scripts/sim/`: the deterministic simulation. `fighter.gd` (state machine and
+  all combat rules, in integer frames), `duel_sim.gd` (rounds, inputs, map,
+  save/load, checksum), `input_bits.gd` (16-bit input format), `ai.gd`
+* `scripts/net/`: `rollback_session.gd` (rollback netcode), `lobby_client.gd`,
+  `hole_puncher.gd`, `direct_link.gd`, `online_duel.gd` (picks punch, relay or
+  direct), and the UDP / relay / in-memory transports
+* `scripts/game.gd`: modes, the 60 Hz loop, lobby handling, map drawing
+* `scripts/local_input.gd`: keyboard and controller reading
+* `scripts/view/`, `scripts/ui/`: knight drawing, HUD, menus
+* `server/matchmaker.py`: lobby and relay server, with `test_matchmaker.py`
+* `scripts/tests/`: engine tests and the online test bot
 
-Tuning constants are at the top of `fighter.gd`.
+Tuning constants are at the top of `scripts/sim/fighter.gd` (times are in
+frames at 60 per second).
 
-See [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) for the plan to add online peer-to-peer play.
+See [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) for the design of
+the online mode.
