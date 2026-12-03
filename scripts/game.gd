@@ -21,6 +21,8 @@ const GUARD_STICK_THRESHOLD := 0.6
 
 ## When true, _process does nothing and the caller drives step() (used by tests).
 var manual := false
+## When false, the rival AI does nothing (used by the screenshot showcase).
+var ai_enabled := true
 
 var cols := 0
 var rows := 0
@@ -57,6 +59,13 @@ func _ready() -> void:
 	hud.game = self
 	hud.z_index = 50
 	add_child(hud)
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--showcase="):
+			var sc := Showcase.new()
+			sc.game = self
+			sc.out_dir = arg.trim_prefix("--showcase=")
+			add_child(sc)
+			sc.run.call_deferred()
 
 
 func _spawn_fighter(at: Vector2i, is_player: bool) -> Fighter:
@@ -182,7 +191,7 @@ func _process(delta: float) -> void:
 
 
 func step(delta: float) -> void:
-	if not game_over:
+	if not game_over and ai_enabled:
 		ai.update(delta)
 	player.tick(delta)
 	enemy.tick(delta)

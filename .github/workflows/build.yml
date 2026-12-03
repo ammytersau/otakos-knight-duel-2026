@@ -54,6 +54,29 @@ jobs:
             exit 1
           fi
 
+      - name: Screenshots (scripted showcase on a virtual display)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libgl1-mesa-dri
+          set +e
+          timeout 180 xvfb-run -a -s "-screen 0 1600x1400x24" \
+            godot --path . --rendering-driver opengl3 --resolution 1536x1280 \
+            -- --showcase="$RUNNER_TEMP/screenshots" > showcase.log 2>&1
+          set -e
+          cat showcase.log
+          if grep -Eq "SCRIPT ERROR|Parse Error|Invalid call|Invalid access" showcase.log; then
+            echo "::error::Script errors during the showcase"
+            exit 1
+          fi
+          count=$(ls "$RUNNER_TEMP"/screenshots/*.png | wc -l)
+          echo "Saved $count screenshots"
+          test "$count" -eq 9
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots/*.png
+
       - name: Export Windows and Linux builds
         run: |
           mkdir -p build/windows build/linux dist
@@ -77,6 +100,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*.zip \
+          gh release create "$GITHUB_REF_NAME" dist/*.zip "$RUNNER_TEMP"/screenshots/*.png \
             --title "Otakos Knight Duel $GITHUB_REF_NAME" \
             --notes "Windows and Linux builds. Unzip and run. See the README for controls."

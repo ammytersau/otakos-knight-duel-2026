@@ -129,6 +129,11 @@ var _slash_fx := 0.0
 var _slash_side := G_TOP
 var _flash := 0.0
 var _no_stam_cd := 0.0
+var _shout_time := 0.0
+var _bubble_style: StyleBoxFlat
+
+const SHOUT_TEXT := "Miserum!"
+const SHOUT_TIME := 0.9
 
 
 static func mirror(d: int) -> int:
@@ -148,6 +153,7 @@ func tick(delta: float) -> void:
 	position = position.move_toward(target, VISUAL_SPEED * delta)
 	_slash_fx = maxf(0.0, _slash_fx - delta)
 	_flash = maxf(0.0, _flash - delta * 4.0)
+	_shout_time = maxf(0.0, _shout_time - delta)
 	queue_redraw()
 	if state == S.DEAD:
 		return
@@ -410,6 +416,7 @@ func _start_bash(feint: bool) -> bool:
 		_popup("FEINT", Color(0.8, 0.8, 0.8))
 	_reset_chain()
 	action_id += 1
+	_shout_time = SHOUT_TIME
 	_enter(S.BASH_WINDUP, BASH_WINDUP_TIME)
 	return true
 
@@ -629,6 +636,8 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if not dead:
 		_draw_guard_indicator(Vector2(0, -50))
+	if _shout_time > 0.0 and not dead:
+		_draw_shout()
 	var st := status_text()
 	if st != "":
 		var font := ThemeDB.fallback_font
@@ -678,3 +687,29 @@ func _draw_guard_indicator(c: Vector2) -> void:
 	elif state == S.BASH_WINDUP:
 		draw_string_outline(font, c + Vector2(-30, -22), "!", HORIZONTAL_ALIGNMENT_CENTER, 60, 18, 3, Color.BLACK)
 		draw_string(font, c + Vector2(-30, -22), "!", HORIZONTAL_ALIGNMENT_CENTER, 60, 18, Color(1, 0.85, 0.2))
+
+
+## Speech bubble beside the head while shoulder bashing.
+func _draw_shout() -> void:
+	if _bubble_style == null:
+		_bubble_style = StyleBoxFlat.new()
+		_bubble_style.bg_color = Color(1, 1, 0.95)
+		_bubble_style.border_color = Color(0.1, 0.1, 0.1)
+		_bubble_style.set_border_width_all(2)
+		_bubble_style.set_corner_radius_all(8)
+	var font := ThemeDB.fallback_font
+	var size := 14
+	var text_w := font.get_string_size(SHOUT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
+	var box := Vector2(text_w + 16.0, 24.0)
+	# Bubble to the right of the head, or to the left near the right wall.
+	var on_left := position.x > 560.0
+	var head := Vector2(-12 if on_left else 12, -18)
+	var box_pos := Vector2(-box.x - 34.0 if on_left else 34.0, -42.0)
+	var tail_base := box_pos + Vector2(box.x - 14.0 if on_left else 14.0, box.y - 2.0)
+	draw_colored_polygon(PackedVector2Array([
+		tail_base + Vector2(-6, 0), tail_base + Vector2(6, 0), head]), Color(0.1, 0.1, 0.1))
+	draw_colored_polygon(PackedVector2Array([
+		tail_base + Vector2(-4, -1), tail_base + Vector2(4, -1), head + (tail_base - head).normalized() * 3.0]),
+		Color(1, 1, 0.95))
+	_bubble_style.draw(get_canvas_item(), Rect2(box_pos, box))
+	draw_string(font, box_pos + Vector2(8, 17), SHOUT_TEXT, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0.1, 0.05, 0.05))
