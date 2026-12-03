@@ -29,6 +29,9 @@ var duel: OnlineDuel
 var session: RollbackSession
 var names: Array[String] = ["You", "Rival"]
 var colors: Array[Color] = [Color(0.2, 0.38, 0.72), Color(0.62, 0.14, 0.14)]
+var fx: Fx
+var camera: Camera2D
+var shake_enabled := true       ## screen shake on impacts (showcase turns it off)
 var force_relay := false        ## debug / tests: skip hole punching
 var input_override: Callable    ## tests: replaces the local controls online
 
@@ -38,6 +41,8 @@ var _in_lobby := false
 var _back_screen: Menus.Screen = Menus.Screen.MAIN
 var _ended_reason := ""
 var _player_name := "Knight"
+var _shake := 0.0
+var _popups: Array[Array] = [[], []]   # live FloatTexts per knight (for stacking)
 
 
 static func cell_to_world(c: Vector2i) -> Vector2:
@@ -47,16 +52,29 @@ static func cell_to_world(c: Vector2i) -> Vector2:
 func _ready() -> void:
 	Engine.physics_ticks_per_second = 60
 	_setup_input()
+	# The camera only exists to shake the arena; it sits at the origin, so
+	# world coordinates are screen coordinates.
+	camera = Camera2D.new()
+	camera.anchor_mode = Camera2D.ANCHOR_MODE_FIXED_TOP_LEFT
+	add_child(camera)
+	camera.make_current()
 	for i in 2:
 		var v := FighterView.new()
 		v.z_index = 10
 		add_child(v)
 		views.append(v)
+	views[0].rival = views[1]
+	views[1].rival = views[0]
+	fx = Fx.new()
+	fx.z_index = 30
+	add_child(fx)
 	_new_sim(3)
+	# The HUD lives on its own canvas layer so screen shake leaves it still.
+	var hud_layer := CanvasLayer.new()
+	add_child(hud_layer)
 	hud = Hud.new()
 	hud.game = self
-	hud.z_index = 50
-	add_child(hud)
+	hud_layer.add_child(hud)
 	lobby = LobbyClient.new()
 	add_child(lobby)
 	lobby.connected.connect(_on_lobby_connected)
@@ -101,6 +119,14 @@ func _new_sim(first_to: int) -> void:
 		views[i].trim_color = Color(0.9, 0.8, 0.4) if i == 0 else Color(0.15, 0.15, 0.15)
 	_shown_events.clear()
 	_prev_phase = -1
+	if fx != null:
+		fx.clear()
+	for list: Array in _popups:
+		for t: FloatText in list:
+			if is_instance_valid(t):
+				t.queue_free()
+		list.clear()
+	_shake = 0.0
 	p1_input.reset()
 	p2_input.reset()
 
@@ -184,7 +210,9 @@ func _physics_process(_delta: float) -> void:
 			if sim.phase == DuelSim.Phase.ROUND_INTRO and _prev_phase != DuelSim.Phase.ROUND_INTRO:
 				ai.reset()
 			_prev_phase = sim.phase
-			if sim.phase == DuelSim.Phase.FIGHT and ai_enabled:
+			# The AI drives its fighter directly, so it must not act during
+			# the impact freeze.
+			if sim.phase == DuelSim.Phase.FIGHT and ai_enabled and sim.hitstop == 0:
 				ai.update()
 			sim.step(p1_input.sample(), 0)
 		Mode.LOCAL:
@@ -198,6 +226,8 @@ func _process(delta: float) -> void:
 	for v in views:
 		v.update_visual(delta)
 	hud.queue_redraw()
+	_shake = maxf(0.0, _shake - 40.0 * delta) if _shake > 0.0 else 0.0
+	camera.offset = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake if _shake > 0.0 else Vector2.ZERO
 	if duel != null and mode != Mode.ONLINE:
 		_poll_connecting()
 	if mode == Mode.NONE or manual:
@@ -222,15 +252,25 @@ func _input(event: InputEvent) -> void:
 		using_pad = false
 
 
-## Show combat text for new simulation events. After a rollback the same
-## events are produced again; the (frame, fighter, text) key shows each once.
+## Show combat text and impact effects for new simulation events. After a
+## rollback the same events are produced again; the (frame, fighter, text)
+## key shows each once.
 func drain_events() -> void:
 	for e: Array in sim.events:
 		var key := "%d|%d|%s" % [e[0], e[1], e[2]]
 		if _shown_events.has(key):
 			continue
 		_shown_events[key] = int(e[0])
-		popup(str(e[2]), views[int(e[1])].position + POPUP_OFFSET, e[3])
+		var idx := int(e[1])
+		var tag := str(e[4]) if e.size() > 4 else ""
+		# Older text above this knight moves up so quick sequences stay readable.
+		_popups[idx] = _popups[idx].filter(func(t: FloatText) -> bool: return is_instance_valid(t))
+		for t: FloatText in _popups[idx]:
+			t.position.y -= 24.0
+		_popups[idx].append(popup(str(e[2]), views[idx].position + POPUP_OFFSET, e[3],
+			tag != "" and tag != Fighter.FX_MISS))
+		if tag != "":
+			_play_fx(idx, tag)
 	sim.events.clear()
 	if sim.frame % 120 == 0:
 		for k: String in _shown_events.keys():
@@ -238,13 +278,35 @@ func drain_events() -> void:
 				_shown_events.erase(k)
 
 
-func popup(text: String, at: Vector2, color: Color) -> void:
+func _play_fx(idx: int, tag: String) -> void:
+	var me := views[idx]
+	var other := views[1 - idx]
+	var toward := (other.position - me.position).normalized()
+	if toward == Vector2.ZERO:
+		toward = Vector2(sim.fighters[idx].facing).normalized()
+	var strength := fx.play(tag, me.position, toward)
+	if shake_enabled:
+		_shake = maxf(_shake, strength)
+	match tag:   # knock the struck knight's sprite back a little
+		Fighter.FX_HIT:
+			me.kick(-toward * 8.0)
+		Fighter.FX_HEAVY_HIT, Fighter.FX_BASH, Fighter.FX_SPLAT:
+			me.kick(-toward * 16.0)
+		Fighter.FX_BLOCK:
+			me.kick(-toward * 4.0)
+		Fighter.FX_PARRY:
+			other.kick(toward * 12.0)   # the parried attacker reels
+
+
+func popup(text: String, at: Vector2, color: Color, big: bool = false) -> FloatText:
 	var t := FloatText.new()
 	t.text = text
 	t.color = color
+	t.big = big
 	t.position = at
 	t.z_index = 40
 	add_child(t)
+	return t
 
 
 # ============================================================================

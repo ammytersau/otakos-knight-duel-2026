@@ -21,7 +21,13 @@ const MAX_FIRST_TO := 99
 const ROUND_INTRO_FRAMES := 90
 const ROUND_OVER_FRAMES := 120
 const INPUT_BUFFER_FRAMES := 11
-const HEADER_FIELDS := 14
+## Dodge: hold the dodge button, THEN press a direction. Tapping the dodge
+## button (released within this many frames, no direction pressed) back-steps.
+const BACKSTEP_TAP_FRAMES := 12
+## A dodge waits this many frames after the direction press, so two keys
+## pressed slightly apart (W then D) still give one diagonal dodge.
+const DODGE_CHORD_FRAMES := 2
+const HEADER_FIELDS := 21
 
 enum Phase { ROUND_INTRO, FIGHT, ROUND_OVER, MATCH_OVER }
 
@@ -48,6 +54,12 @@ var prev_input: Array[int] = [0, 0]
 var buf_action: Array[int] = [0, 0]
 var buf_time: Array[int] = [0, 0]
 var ready: Array[bool] = [false, false]
+var hitstop := 0                          ## frames left of the impact freeze
+var dodge_hold: Array[int] = [0, 0]       ## frames the dodge button has been held
+var dodge_used: Array[bool] = [false, false]  ## a direction was pressed during this hold
+var dodge_buf: Array[int] = [0, 0]        ## buffered dodge direction (InputBits move bits)
+var dodge_buf_time: Array[int] = [0, 0]   ## frames the buffered dodge stays valid
+
 
 
 func _init(first_to_rounds: int = 3) -> void:
@@ -75,10 +87,13 @@ func start_match() -> void:
 
 
 func _begin_round() -> void:
+	hitstop = 0
 	for i in 2:
 		fighters[i].reset_for_round(STARTS[i])
 		buf_action[i] = 0
 		buf_time[i] = 0
+		dodge_buf[i] = 0
+		dodge_used[i] = true   # a dodge button held through the intro does nothing
 	fighters[0].facing = Vector2i.RIGHT
 	fighters[1].facing = Vector2i.LEFT
 	phase = Phase.ROUND_INTRO
@@ -129,6 +144,9 @@ func step(input0: int, input1: int) -> void:
 	var order: Array[int] = [0, 1]
 	if frame % 2 == 1:
 		order = [1, 0]
+	if phase == Phase.FIGHT and hitstop > 0:
+		_hitstop_step(inputs)
+		return
 	match phase:
 		Phase.FIGHT:
 			for i in order:
@@ -187,16 +205,37 @@ func _apply_input(i: int, bits: int) -> void:
 	var dir_just := dir != Vector2i.ZERO and dir != InputBits.move(prev)
 	var dodge_held := (bits & InputBits.DODGE) != 0
 	var dodge_just := (pressed & InputBits.DODGE) != 0
+	var dodge_released := not dodge_held and (prev & InputBits.DODGE) != 0
+	if dodge_just:
+		dodge_hold[i] = 0
+		dodge_used[i] = false
+	if dodge_held:
+		dodge_hold[i] = mini(dodge_hold[i] + 1, 999)
+
+	# Dodge is a modifier: while it is held you don't walk, and each direction
+	# pressed during the hold dodges that way (buffered briefly, so a press
+	# during recovery still comes out).
 	if f.state == Fighter.S.GB_HOLD:
 		if dir_just:
 			f.try_throw(dir)
 	elif dodge_held:
-		if dir != Vector2i.ZERO and (dir_just or dodge_just):
-			f.try_dodge(dir)
-		elif dir == Vector2i.ZERO and dodge_just:
-			f.try_dodge(-f.facing)   # back-step
-	elif dir != Vector2i.ZERO:
+		if dir_just:
+			dodge_used[i] = true   # a direction was given, so releasing won't back-step
+			dodge_buf[i] = bits & 0xF
+			dodge_buf_time[i] = INPUT_BUFFER_FRAMES + DODGE_CHORD_FRAMES
+	elif dodge_released:
+		if not dodge_used[i] and dodge_hold[i] <= BACKSTEP_TAP_FRAMES:
+			if f.try_dodge(-f.facing):   # tap = back-step
+				dodge_used[i] = true
+	elif dir != Vector2i.ZERO and dodge_buf[i] == 0:
 		f.try_move(dir)
+
+	if dodge_buf[i] != 0:
+		dodge_buf_time[i] -= 1
+		if dodge_buf_time[i] <= INPUT_BUFFER_FRAMES and f.try_dodge(InputBits.move(dodge_buf[i])):
+			dodge_buf[i] = 0
+		elif dodge_buf_time[i] <= 0:
+			dodge_buf[i] = 0
 
 
 func _do_action(f: Fighter, action: int) -> bool:
@@ -241,8 +280,26 @@ func _advance(order: Array[int]) -> void:
 	resolving = false
 
 
-func emit_event(fighter_index: int, text: String, color: Color) -> void:
-	events.append([frame, fighter_index, text, color])
+## A frame of impact freeze: no timers run and nobody acts. Attack presses are
+## buffered, and the previous input is kept so presses made during the freeze
+## are still seen as presses once it ends.
+func _hitstop_step(inputs: Array[int]) -> void:
+	hitstop -= 1
+	for i in 2:
+		var pressed := inputs[i] & ~prev_input[i]
+		for action: int in [InputBits.LIGHT, InputBits.HEAVY, InputBits.GUARD_BREAK, InputBits.BASH]:
+			if pressed & action:
+				buf_action[i] = action
+				buf_time[i] = INPUT_BUFFER_FRAMES
+	frame += 1
+
+
+func add_hitstop(frames: int) -> void:
+	hitstop = maxi(hitstop, frames)
+
+
+func emit_event(fighter_index: int, text: String, color: Color, fx: String = "") -> void:
+	events.append([frame, fighter_index, text, color, fx])
 
 
 # ============================================================================
@@ -253,7 +310,9 @@ func save_state() -> PackedInt64Array:
 	var s := PackedInt64Array()
 	for v: int in [frame, phase, phase_time, score[0], score[1], round_num,
 			prev_input[0], prev_input[1], buf_action[0], buf_action[1],
-			buf_time[0], buf_time[1], int(ready[0]), int(ready[1])]:
+			buf_time[0], buf_time[1], int(ready[0]), int(ready[1]), hitstop,
+			dodge_hold[0], dodge_hold[1], int(dodge_used[0]), int(dodge_used[1]),
+			dodge_buf[0] | (dodge_buf_time[0] << 4), dodge_buf[1] | (dodge_buf_time[1] << 4)]:
 		s.append(v)
 	for f in fighters:
 		f.save_into(s)
@@ -270,6 +329,11 @@ func load_state(s: PackedInt64Array) -> void:
 	buf_action = [s[8], s[9]]
 	buf_time = [s[10], s[11]]
 	ready = [s[12] != 0, s[13] != 0]
+	hitstop = s[14]
+	dodge_hold = [s[15], s[16]]
+	dodge_used = [s[17] != 0, s[18] != 0]
+	dodge_buf = [s[19] & 0xF, s[20] & 0xF]
+	dodge_buf_time = [s[19] >> 4, s[20] >> 4]
 	var i := HEADER_FIELDS
 	for f in fighters:
 		i = f.load_from(s, i)

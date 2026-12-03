@@ -7,6 +7,24 @@ const PANEL_Y := 512.0
 const W := 768.0
 
 var game: Game
+## Health shown by the pale "damage taken" bar, which drains down to the real
+## health shortly after a hit so you can see how much it took.
+var _ghost_hp: Array[float] = [Fighter.MAX_HP, Fighter.MAX_HP]
+var _ghost_delay: Array[float] = [0.0, 0.0]
+
+
+func _process(delta: float) -> void:
+	if game == null or game.sim == null:
+		return
+	for i in 2:
+		var hp := float(game.sim.fighters[i].hp)
+		if hp >= _ghost_hp[i]:
+			_ghost_hp[i] = hp
+			_ghost_delay[i] = 0.45
+		elif _ghost_delay[i] > 0.0:
+			_ghost_delay[i] -= delta
+		else:
+			_ghost_hp[i] = move_toward(_ghost_hp[i], hp, 60.0 * delta)
 
 
 func _draw() -> void:
@@ -34,15 +52,15 @@ func _draw() -> void:
 	draw_string(font, Vector2(0, PANEL_Y + 56), info, HORIZONTAL_ALIGNMENT_CENTER, W, 10, Color(0.55, 0.6, 0.65))
 
 	var lines := [
-		"Move WASD   Dodge Shift+dir   Guard J / I / L (or arrows)   Light U / LMB   Heavy O / RMB",
+		"Move WASD   Dodge: hold Shift, then dir   Guard J / I / L (or arrows)   Light U / LMB   Heavy O / RMB",
 		"Guard Break Space (press when grabbed to counter)   Bash E or forward dodge + Heavy   Feint Q",
-		"Block: match your guard to the red side above the rival.  Parry: Heavy into it while its ring is gold.",
+		"Block: put your guard arc under the red arc on you.  Parry: Heavy while it is gold.",
 	]
 	if game.mode == Game.Mode.LOCAL:
 		lines[2] = "P2 uses the first controller. Block: match your guard (panel) to the red side above your rival."
 	elif game.using_pad:
 		lines = [
-			"Move L-stick   Guard R-stick   Light RB   Heavy RT   Guard Break X   Dodge A + L-stick   Feint B",
+			"Move L-stick   Guard R-stick   Light RB   Heavy RT   Guard Break X   Dodge hold A, then L-stick   Feint B",
 			"Shoulder Bash: dodge toward the rival + RT   Counter GB: X when grabbed   Throw: L-stick after a GB",
 			"Block: match your guard to the red side above the rival.  Parry: Heavy into it while its ring is gold.",
 		]
@@ -111,6 +129,7 @@ func _fighter_block(idx: int, x: float, font: Font) -> void:
 	# Health
 	var hp_r := Rect2(x, y + 18, 240, 14)
 	draw_rect(hp_r, Color(0.2, 0.05, 0.05))
+	draw_rect(Rect2(hp_r.position, Vector2(240.0 * _ghost_hp[idx] / Fighter.MAX_HP, 14)), Color(1, 0.85, 0.7))
 	draw_rect(Rect2(hp_r.position, Vector2(240.0 * f.hp / Fighter.MAX_HP, 14)), Color(0.8, 0.2, 0.2))
 	draw_rect(hp_r, Color(0, 0, 0), false, 1.0)
 	draw_string(font, Vector2(x + 4, y + 30), "%d / %d" % [f.hp, Fighter.MAX_HP], HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)

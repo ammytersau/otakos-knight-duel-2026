@@ -26,7 +26,7 @@ and publishes a new release.
 | Light attack | U or Left Mouse | RB / R1 |
 | Heavy attack | O or Right Mouse | RT / R2 |
 | Guard break / counter a guard break | Space | X / Square |
-| Dodge (i-frames) | Shift + direction (Shift alone = back-step) | A / Cross + left stick (A alone = back-step) |
+| Dodge (i-frames) | Hold Shift, **then** press a direction (tap Shift = back-step) | Hold A / Cross, then push the left stick (tap A = back-step) |
 | Feint (heavy only) | Q | B / Circle |
 | Shoulder bash | E, or forward dodge + Heavy | Dodge toward the rival + RT / R2 |
 | Throw (while holding a guard break) | a direction | Left stick |
@@ -49,29 +49,36 @@ The HUD help text switches to controller buttons once you use a pad.
 ## Rules
 
 * **Guard and attacks.** Your attack comes from the side you are guarding.
-  The rival's guard icon is mirrored to show the side its attacks will land on
-  *you*. When that side turns red (orange and pulsing for a heavy), set your
-  guard to the same side to block.
-* **Light**: 12 dmg, 0.5 s wind-up. **Heavy**: 24 dmg, 0.9 s wind-up.
-* **Chains**: if you attack again within 0.5 s of recovering, the attack winds
+  Each knight shows its guard as a steel arc on that side of its body. When
+  the rival winds up, a red arc (orange and thicker for a heavy) fills up
+  around *you* on the side the swing will land. Move your guard arc under it
+  to block. The rival's guard icon above its head is also mirrored to show
+  that side.
+* **Light**: 12 dmg, 0.7 s wind-up. **Heavy**: 24 dmg, 1.25 s wind-up.
+* **Chains**: if you attack again within 0.7 s of recovering, the attack winds
   up 15% faster. The third attack in a chain is a finisher (x1.35 damage).
-* **Parry**: throw a heavy toward the incoming attack in its last 0.3 s (the
-  timer ring turns gold). This staggers the attacker and drains their stamina.
+* **Parry**: throw a heavy toward the incoming attack in its last 0.4 s (the
+  incoming arc, the timer ring and the attacker's blade turn gold). This staggers the attacker and drains their stamina.
   After parrying a light, your light is guaranteed. After parrying a heavy, your
   guard break is guaranteed.
 * **Feint**: cancel a heavy before the parry window with Q, Space or E. Space
   turns it into a guard break and E turns it into a bash.
-* **Guard break**: unblockable grab with a 0.3 s wind-up. If the target was
-  guarding, they can counter with Space within 0.35 s. A guard break landed
+* **Guard break**: unblockable grab with a 0.4 s wind-up. If the target was
+  guarding, they can counter with Space within 0.5 s. A guard break landed
   while the target is recovering cannot be countered. Attacks in wind-up
   bounce it. After it lands, throw the target 2 tiles (into a wall: **wall
   splat**, long stun) or hit them freely.
-* **Shoulder bash** (E, or dodge toward the rival then Heavy): unblockable, 0.4 s wind-up, lunges 1 tile if the target
+* **Shoulder bash** (E, or dodge toward the rival then Heavy): unblockable, 0.55 s wind-up, lunges 1 tile if the target
   is 2 tiles away. It knocks the target back and staggers them (guaranteed
   light; wall splat gives a guaranteed heavy). Dodge it, or it whiffs and
-  leaves you open for 0.9 s.
+  leaves you open for 1.25 s.
 * **Stamina**: every action costs stamina. If you don't have enough, the action
-  doesn't happen. Stamina regenerates after 0.7 s without spending any.
+  doesn't happen. Stamina regenerates after 1 s without spending any.
+* **Reading the arena.** A dashed grey ring under a knight means it is
+  recovering and open to punishes. A pulsing ring with circling stars means it
+  is stunned (staggered or guard broken). Hits, blocks and parries freeze the
+  action for a few frames (hitstop), shake the screen and throw sparks, and
+  the pale part of a health bar shows the damage just taken.
 * Stuns cannot be chained forever. A target that is already staggered or guard
   broken cannot be bashed or grabbed again. The only exception is a parry
   stagger, which allows a guard break.
@@ -150,7 +157,10 @@ All of these run in CI on every push.
 * `scripts/tests/`: engine tests and the online test bot
 
 Tuning constants are at the top of `scripts/sim/fighter.gd` (times are in
-frames at 60 per second).
+frames at 60 per second). `TEMPO_PCT` there sets the overall game speed: every
+duration is its base value times `TEMPO_PCT / 100` (100 = the original fast
+pace, currently 140). Hitstop lengths are the `HITSTOP_*` constants. The
+impact effects are in `scripts/view/fx.gd`.
 
 See [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) for the design of
 the online mode.

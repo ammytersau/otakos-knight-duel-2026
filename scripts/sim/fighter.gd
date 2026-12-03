@@ -37,81 +37,112 @@ enum S {
 # All durations are frames at 60 Hz.
 const FPS := 60
 
+## Game speed knob. Every combat and movement duration below is written as
+## "base frames * TEMPO_PCT / 100". 100 = the original (fast) pace; higher is
+## slower and easier to read. Change this one number to retune the whole game.
+## (Both online players must run the same value.)
+const TEMPO_PCT := 140
+
 # --- General -----------------------------------------------------------------
 const MAX_HP := 120
 const STAMINA_SCALE := 10            # stamina is stored x10 (1000 = 100.0)
 const MAX_STAMINA := 1000
 const STAMINA_REGEN := 5             # per frame (30 per second)
-const STAMINA_REGEN_DELAY := 42
+const STAMINA_REGEN_DELAY := 42 * TEMPO_PCT / 100
 const LOCK_RANGE := 5
-const MOVE_CD := 12
+const MOVE_CD := 12 * TEMPO_PCT / 100
 
 # --- Light / heavy attacks -----------------------------------------------------
-const LIGHT_WINDUP := 30
-const HEAVY_WINDUP := 54
+const LIGHT_WINDUP := 30 * TEMPO_PCT / 100
+const HEAVY_WINDUP := 54 * TEMPO_PCT / 100
 const CHAIN_WINDUP_PCT := 85         # chained attacks wind up faster
-const CHAIN_WINDOW := 30
+const CHAIN_WINDOW := 30 * TEMPO_PCT / 100
 const LIGHT_DMG := 12
 const HEAVY_DMG := 24
 const LIGHT_FINISHER_DMG := 16       # 3rd attack of a chain
 const HEAVY_FINISHER_DMG := 32
 const LIGHT_COST := 80
 const HEAVY_COST := 140
-const LIGHT_HIT_REC := 15
-const HEAVY_HIT_REC := 24
-const LIGHT_BLOCK_REC := 21
-const HEAVY_BLOCK_REC := 27
-const LIGHT_WHIFF_REC := 27
-const HEAVY_WHIFF_REC := 42
-const LIGHT_HITSTUN := 21
-const HEAVY_HITSTUN := 33
-const LIGHT_BLOCKSTUN := 7
-const HEAVY_BLOCKSTUN := 12
+const LIGHT_HIT_REC := 15 * TEMPO_PCT / 100
+const HEAVY_HIT_REC := 24 * TEMPO_PCT / 100
+const LIGHT_BLOCK_REC := 21 * TEMPO_PCT / 100
+const HEAVY_BLOCK_REC := 27 * TEMPO_PCT / 100
+const LIGHT_WHIFF_REC := 27 * TEMPO_PCT / 100
+const HEAVY_WHIFF_REC := 42 * TEMPO_PCT / 100
+const LIGHT_HITSTUN := 21 * TEMPO_PCT / 100
+const HEAVY_HITSTUN := 33 * TEMPO_PCT / 100
+const LIGHT_BLOCKSTUN := 7 * TEMPO_PCT / 100
+const HEAVY_BLOCKSTUN := 12 * TEMPO_PCT / 100
 
 # --- Parry / feint -------------------------------------------------------------
-const PARRY_WINDOW := 18             # final frames of an incoming wind-up that can be parried
-const PARRY_REC := 9
-const PARRIED_LIGHT_STAGGER := 48
-const PARRIED_HEAVY_STAGGER := 60
+const PARRY_WINDOW := 18 * TEMPO_PCT / 100   # final frames of an incoming wind-up that can be parried
+const PARRY_REC := 9 * TEMPO_PCT / 100
+const PARRIED_LIGHT_STAGGER := 48 * TEMPO_PCT / 100
+const PARRIED_HEAVY_STAGGER := 60 * TEMPO_PCT / 100
 const PARRIED_STAMINA_LOSS := 150
 const FEINT_CUTOFF := PARRY_WINDOW   # heavies can only be feinted before this point
 const FEINT_COST := 60
-const FEINT_REC := 9
+const FEINT_REC := 9 * TEMPO_PCT / 100
 
 # --- Guard break -----------------------------------------------------------------
-const GB_WINDUP_TIME := 18
+const GB_WINDUP_TIME := 18 * TEMPO_PCT / 100
 const GB_COST := 120
-const GB_WHIFF_REC := 36
-const GB_BOUNCE_REC := 30
-const TECH_WINDOW := 21
-const TECHER_REC := 12
-const TECHED_REC := 27
-const GB_STUN := 66
-const GB_HOLD_TIME := 66
+const GB_WHIFF_REC := 36 * TEMPO_PCT / 100
+const GB_BOUNCE_REC := 30 * TEMPO_PCT / 100
+const TECH_WINDOW := 21 * TEMPO_PCT / 100
+const TECHER_REC := 12 * TEMPO_PCT / 100
+const TECHED_REC := 27 * TEMPO_PCT / 100
+const GB_STUN := 66 * TEMPO_PCT / 100
+const GB_HOLD_TIME := 66 * TEMPO_PCT / 100
 const THROW_TILES := 2
-const THROW_STUN := 54
-const WALL_SPLAT_STUN := 96
-const THROW_REC := 6
+const THROW_STUN := 54 * TEMPO_PCT / 100
+const WALL_SPLAT_STUN := 96 * TEMPO_PCT / 100
+const THROW_REC := 6 * TEMPO_PCT / 100
 
 # --- Shoulder bash ---------------------------------------------------------------
-const BASH_WINDUP_TIME := 24
+const BASH_WINDUP_TIME := 24 * TEMPO_PCT / 100
 const BASH_COST := 180
-const BASH_STAGGER := 45
-const BASH_WALL_STUN := 78
+const BASH_STAGGER := 45 * TEMPO_PCT / 100
+const BASH_WALL_STUN := 78 * TEMPO_PCT / 100
 const BASH_STAMINA_DRAIN := 100
-const BASH_HIT_REC := 9
-const BASH_WHIFF_REC := 54
+const BASH_HIT_REC := 9 * TEMPO_PCT / 100
+const BASH_WHIFF_REC := 54 * TEMPO_PCT / 100
 
 # --- Dodge -------------------------------------------------------------------------
-const DODGE_TIME := 21
-const IFRAME_TIME := 15
+const DODGE_TIME := 21 * TEMPO_PCT / 100
+const IFRAME_TIME := 15 * TEMPO_PCT / 100
 const DODGE_COST := 100
+
+# --- Hitstop: the whole duel freezes for a few frames on impact so hits read ----
+# (not scaled by TEMPO_PCT: these are about feel, not pacing)
+const HITSTOP_LIGHT := 5
+const HITSTOP_HEAVY := 8
+const HITSTOP_FINISHER := 11
+const HITSTOP_BLOCK := 3
+const HITSTOP_PARRY := 12
+const HITSTOP_GRAB := 5
+const HITSTOP_BASH := 7
+const HITSTOP_SPLAT := 11
 
 # --- Cosmetic timers (part of the state so rollback replays them too) ---------------
 const SHOUT_TIME := 54
-const SLASH_FX_TIME := 12
+const SLASH_FX_TIME := 12 * TEMPO_PCT / 100
 const FLASH_TIME := 15
 const NO_STAMINA_POPUP_CD := 36
+
+# Effect tags carried by events; the presentation layer turns them into
+# sparks, screen shake and so on (see Game.drain_events / Fx).
+const FX_NONE := ""
+const FX_HIT := "hit"
+const FX_HEAVY_HIT := "heavy_hit"
+const FX_BLOCK := "block"
+const FX_PARRY := "parry"
+const FX_GRAB := "grab"
+const FX_TECH := "tech"
+const FX_SPLAT := "splat"
+const FX_BASH := "bash"
+const FX_DODGED := "dodged"
+const FX_MISS := "miss"
 
 # Event colours.
 const C_GREY := Color(0.7, 0.7, 0.7)
@@ -281,7 +312,7 @@ func on_timeout() -> void:
 			_resolve_bash()
 		S.GB_CAUGHT:
 			_enter(S.GUARD_BROKEN, GB_STUN)
-			_event("GUARD BROKEN", C_GRAB)
+			_event("GUARD BROKEN", C_GRAB, FX_GRAB, HITSTOP_GRAB)
 		_:
 			_enter(S.IDLE, 0)
 
@@ -337,8 +368,12 @@ func _my_cell() -> Vector2i:
 	return pre_cell if sim.resolving else cell
 
 
-func _event(text: String, color: Color) -> void:
-	sim.emit_event(index, text, color)
+## Report something that happened to THIS fighter. `fx` tells the presentation
+## which effect to play; `stop` > 0 freezes the duel for that many frames.
+func _event(text: String, color: Color, fx: String = FX_NONE, stop: int = 0) -> void:
+	sim.emit_event(index, text, color, fx)
+	if stop > 0:
+		sim.add_hitstop(stop)
 
 
 func _spend(cost: int) -> bool:
@@ -460,7 +495,7 @@ func _try_parry() -> bool:
 	action_id += 1
 	_reset_chain()
 	o._get_parried()
-	_event("PARRY!", C_PARRY)
+	_event("PARRY!", C_PARRY, FX_PARRY, HITSTOP_PARRY)
 	_enter(S.RECOVERY, PARRY_REC)
 	return true
 
@@ -492,7 +527,7 @@ func try_guard_break() -> bool:
 func _tech() -> bool:
 	if state != S.GB_CAUGHT or not gb_techable:
 		return false
-	_event("COUNTER GB!", C_TECH)
+	_event("COUNTER GB!", C_TECH, FX_TECH, HITSTOP_BLOCK)
 	_enter(S.RECOVERY, TECHER_REC)
 	if opponent.state == S.GB_HOLD:
 		opponent.impose(S.RECOVERY, TECHED_REC)
@@ -507,10 +542,10 @@ func try_throw(dir: Vector2i) -> bool:
 	var blocked := sim.push(opponent, dir, THROW_TILES)
 	if blocked:
 		opponent.impose(S.GUARD_BROKEN, WALL_SPLAT_STUN)
-		opponent._event("WALL SPLAT!", C_SPLAT)
+		opponent._event("WALL SPLAT!", C_SPLAT, FX_SPLAT, HITSTOP_SPLAT)
 	else:
 		opponent.impose(S.GUARD_BROKEN, THROW_STUN)
-		opponent._event("THROWN", C_GRAB)
+		opponent._event("THROWN", C_GRAB, FX_GRAB, HITSTOP_GRAB)
 	_enter(S.RECOVERY, THROW_REC)
 	return true
 
@@ -557,24 +592,26 @@ func _resolve_attack() -> void:
 	slash_side = attack_dir
 	var ost := _opp_state()
 	if ost == S.DEAD or not sim.in_reach(_my_cell(), _opp_cell()):
-		_event("MISS", C_GREY)
+		_event("MISS", C_GREY, FX_MISS)
 		_reset_chain()
 		_enter(S.RECOVERY, HEAVY_WHIFF_REC if heavy else LIGHT_WHIFF_REC)
 		return
 	if o.iframes > 0:
-		o._event("DODGED", C_DODGE)
+		o._event("DODGED", C_DODGE, FX_DODGED)
 		_reset_chain()
 		_enter(S.RECOVERY, HEAVY_WHIFF_REC if heavy else LIGHT_WHIFF_REC)
 		return
 	var rec: int
 	if can_block_in(ost) and o.guard == mirror(attack_dir):
 		o.impose(S.BLOCKSTUN, HEAVY_BLOCKSTUN if heavy else LIGHT_BLOCKSTUN)
-		o._event("BLOCKED", C_BLOCK)
+		o._event("BLOCKED", C_BLOCK, FX_BLOCK, HITSTOP_BLOCK)
 		rec = HEAVY_BLOCK_REC if heavy else LIGHT_BLOCK_REC
 	else:
 		var finisher := chain_idx == 2
 		o.take_hit(attack_damage, heavy)
-		o._event(("FINISHER %d" if finisher else "%d") % attack_damage, C_DAMAGE)
+		o._event(("FINISHER %d" if finisher else "%d") % attack_damage, C_DAMAGE,
+			FX_HEAVY_HIT if heavy or finisher else FX_HIT,
+			HITSTOP_FINISHER if finisher else (HITSTOP_HEAVY if heavy else HITSTOP_LIGHT))
 		rec = HEAVY_HIT_REC if heavy else LIGHT_HIT_REC
 	_enter(S.RECOVERY, rec)
 	chain_timer = rec + CHAIN_WINDOW
@@ -584,29 +621,29 @@ func _resolve_guard_break() -> void:
 	var o := opponent
 	var ost := _opp_state()
 	if ost == S.DEAD or not sim.in_reach(_my_cell(), _opp_cell()) or o.iframes > 0:
-		_event("MISS", C_GREY)
+		_event("MISS", C_GREY, FX_MISS)
 		_enter(S.RECOVERY, GB_WHIFF_REC)
 		return
 	if ost == S.WINDUP or ost == S.BASH_WINDUP or ost == S.GB_WINDUP:
-		_event("BOUNCED", C_GREY)
+		_event("BOUNCED", C_GREY, FX_BLOCK, HITSTOP_BLOCK)
 		if ost == S.GB_WINDUP:
 			o.impose(S.RECOVERY, GB_BOUNCE_REC)
 		_enter(S.RECOVERY, GB_BOUNCE_REC)
 		return
 	if ost == S.GUARD_BROKEN or ost == S.GB_CAUGHT or ost == S.GB_HOLD \
 			or (ost == S.STAGGER and not o.stagger_from_parry):
-		_event("NO EFFECT", C_GREY)
+		_event("NO EFFECT", C_GREY, FX_MISS)
 		_enter(S.RECOVERY, GB_WHIFF_REC)
 		return
 	o._reset_chain()
 	o.gb_techable = can_block_in(ost)
 	if o.gb_techable:
 		o.impose(S.GB_CAUGHT, TECH_WINDOW)
-		o._event("GRABBED", C_GRAB)
+		o._event("GRABBED", C_GRAB, FX_GRAB, HITSTOP_GRAB)
 		_enter(S.GB_HOLD, TECH_WINDOW + GB_HOLD_TIME)
 	else:
 		o.impose(S.GUARD_BROKEN, GB_STUN)
-		o._event("GUARD BROKEN", C_GRAB)
+		o._event("GUARD BROKEN", C_GRAB, FX_GRAB, HITSTOP_GRAB)
 		_enter(S.GB_HOLD, GB_HOLD_TIME)
 
 
@@ -623,17 +660,17 @@ func _resolve_bash() -> void:
 		if sim.can_step(start, step):
 			reach_from = start + step
 	if ost == S.DEAD or not sim.in_reach(reach_from, target):
-		_event("WHIFF", C_GREY)
+		_event("WHIFF", C_GREY, FX_MISS)
 		_enter(S.RECOVERY, BASH_WHIFF_REC)
 		return
 	if cell == start and reach_from != start and sim.is_free(reach_from):
 		cell = reach_from
 	if o.iframes > 0:
-		o._event("DODGED", C_DODGE)
+		o._event("DODGED", C_DODGE, FX_DODGED)
 		_enter(S.RECOVERY, BASH_WHIFF_REC)
 		return
 	if ost == S.STAGGER or ost == S.GUARD_BROKEN or ost == S.GB_CAUGHT:
-		_event("NO EFFECT", C_GREY)
+		_event("NO EFFECT", C_GREY, FX_MISS)
 		_enter(S.RECOVERY, BASH_WHIFF_REC)
 		return
 	var pd := target - reach_from
@@ -643,10 +680,10 @@ func _resolve_bash() -> void:
 	o.stagger_from_parry = false
 	if blocked:
 		o.impose(S.STAGGER, BASH_WALL_STUN)
-		o._event("WALL SPLAT!", C_SPLAT)
+		o._event("WALL SPLAT!", C_SPLAT, FX_SPLAT, HITSTOP_SPLAT)
 	else:
 		o.impose(S.STAGGER, BASH_STAGGER)
-		o._event("BASHED", C_BASH)
+		o._event("BASHED", C_BASH, FX_BASH, HITSTOP_BASH)
 	_enter(S.RECOVERY, BASH_HIT_REC)
 
 

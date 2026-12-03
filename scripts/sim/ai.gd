@@ -194,7 +194,7 @@ func _attack() -> void:
 		else:
 			me.try_move(sim.next_step_toward(me.cell, foe.cell))
 		return
-	if foe.state == Fighter.S.RECOVERY and foe.state_time > 24 and reach:
+	if foe.state == Fighter.S.RECOVERY and foe.state_time > Fighter.GB_WINDUP_TIME + 6 and reach:
 		me.try_guard_break()
 		_think = randf_range(0.3, 0.7)
 		return
@@ -228,7 +228,7 @@ func _attack() -> void:
 		_pick_dir()
 		if me.try_heavy() and me.state == Fighter.S.WINDUP:
 			_feint_plan = "gb" if randf() < 0.6 else "bash"
-			_feint_at = randi_range(Fighter.FEINT_CUTOFF + 5, 36)
+			_feint_at = randi_range(Fighter.FEINT_CUTOFF + 5, Fighter.HEAVY_WINDUP * 2 / 3)
 	else:
 		_think = randf_range(0.6, 1.2)   # hold and watch
 

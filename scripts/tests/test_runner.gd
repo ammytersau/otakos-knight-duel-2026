@@ -14,6 +14,8 @@ func run() -> void:
 	_case("same inputs give the same match", _test_determinism)
 	_case("save/load restores the exact state", _test_save_load)
 	_case("matches finish and rematch", _test_match_flow)
+	_case("dodge: hold dodge, then a direction", _test_dodge_input)
+	_case("hitstop freezes the duel on impact", _test_hitstop)
 	_case("rollback: perfect link", _test_rollback.bind(0, 0, 0, 11, 1.0))
 	_case("rollback: 100 ms latency + jitter", _test_rollback.bind(6, 3, 0, 12, 1.0))
 	_case("rollback: 20% packet loss", _test_rollback.bind(4, 2, 20, 13, 1.0))
@@ -93,16 +95,24 @@ func _run_inputs(sim: DuelSim, frames: int, seed_value: int) -> void:
 		sim.step(g0.next(), g1.next())
 
 
+## Start the first round with the knights face to face, so random play
+## actually fights instead of wandering the arena.
+func _face_off(sim: DuelSim) -> DuelSim:
+	sim.fighters[0].cell = Vector2i(5, 3)
+	sim.fighters[1].cell = Vector2i(6, 3)
+	return sim
+
+
 func _test_determinism() -> String:
-	var a := DuelSim.new(3)
-	var b := DuelSim.new(3)
+	var a := _face_off(DuelSim.new(3))
+	var b := _face_off(DuelSim.new(3))
 	_run_inputs(a, 6000, 7)
 	_run_inputs(b, 6000, 7)
 	if a.checksum() != b.checksum():
 		return "checksums differ: %d vs %d" % [a.checksum(), b.checksum()]
 	if a.score == [0, 0] and a.fighters[0].hp == Fighter.MAX_HP and a.fighters[1].hp == Fighter.MAX_HP:
 		return "random play never landed a hit (test inputs too weak?)"
-	var c := DuelSim.new(3)
+	var c := _face_off(DuelSim.new(3))
 	_run_inputs(c, 6000, 8)
 	if c.checksum() == a.checksum():
 		return "different inputs gave the same result"
@@ -158,6 +168,88 @@ func _test_match_flow() -> String:
 	sim.step(0, InputBits.CONFIRM)
 	if sim.phase != DuelSim.Phase.ROUND_INTRO or sim.score != [0, 0]:
 		return "both ready should start a rematch"
+	return ""
+
+
+## A sim in the FIGHT phase with P1 at (3, 4) facing P2 at (8, 4).
+func _open_field() -> DuelSim:
+	var sim := DuelSim.new(3)
+	sim.phase = DuelSim.Phase.FIGHT
+	sim.fighters[0].cell = Vector2i(3, 4)
+	sim.fighters[1].cell = Vector2i(8, 4)
+	return sim
+
+
+func _test_dodge_input() -> String:
+	var up := InputBits.make(Vector2i.UP, -1, 0)
+	var dodge := InputBits.make(Vector2i.ZERO, -1, InputBits.DODGE)
+	var dodge_up := InputBits.make(Vector2i.UP, -1, InputBits.DODGE)
+
+	# Hold dodge, then press a direction: one dodge that way, no walk step first.
+	var sim := _open_field()
+	var f := sim.fighters[0]
+	for i in 5:
+		sim.step(dodge, 0)
+	if f.state != Fighter.S.IDLE or f.cell != Vector2i(3, 4):
+		return "holding dodge alone should do nothing yet"
+	for i in DuelSim.DODGE_CHORD_FRAMES + 1:
+		sim.step(dodge_up, 0)
+	if f.state != Fighter.S.DODGE or f.cell != Vector2i(3, 3) or f.dodge_dir != Vector2i.UP:
+		return "dodge + up should dodge up (state %d, cell %s)" % [f.state, f.cell]
+
+	# Direction first, then dodge: walks, and does NOT dodge.
+	sim = _open_field()
+	f = sim.fighters[0]
+	sim.step(up, 0)
+	for i in 10:
+		sim.step(dodge_up, 0)
+	if f.state == Fighter.S.DODGE or f.cell != Vector2i(3, 3):
+		return "direction then dodge should only walk one step (state %d, cell %s)" % [f.state, f.cell]
+
+	# Tap dodge with no direction: back-step away from the rival.
+	sim = _open_field()
+	f = sim.fighters[0]
+	for i in 4:
+		sim.step(dodge, 0)
+	sim.step(0, 0)
+	if f.state != Fighter.S.DODGE or f.cell != Vector2i(2, 4):
+		return "tapping dodge should back-step (state %d, cell %s)" % [f.state, f.cell]
+
+	# Holding dodge for a long time and releasing does nothing.
+	sim = _open_field()
+	f = sim.fighters[0]
+	for i in DuelSim.BACKSTEP_TAP_FRAMES + 10:
+		sim.step(dodge, 0)
+	sim.step(0, 0)
+	if f.state != Fighter.S.IDLE or f.cell != Vector2i(3, 4):
+		return "a long hold released without a direction should not dodge"
+	return ""
+
+
+func _test_hitstop() -> String:
+	var sim := _open_field()
+	var a := sim.fighters[0]
+	var b := sim.fighters[1]
+	b.cell = Vector2i(4, 4)
+	a.set_guard(Fighter.G_TOP)
+	b.set_guard(Fighter.G_LEFT)   # wrong side: the light lands
+	a.try_light()
+	var guard := 0
+	while b.hp == Fighter.MAX_HP and guard < 200:
+		sim.step(0, 0)
+		guard += 1
+	if b.hp == Fighter.MAX_HP:
+		return "the light never landed"
+	if sim.hitstop != Fighter.HITSTOP_LIGHT or b.state != Fighter.S.HITSTUN:
+		return "expected %d frames of hitstop, got %d" % [Fighter.HITSTOP_LIGHT, sim.hitstop]
+	var stun_left := b.state_time
+	for i in Fighter.HITSTOP_LIGHT:
+		sim.step(0, 0)
+	if b.state_time != stun_left or sim.hitstop != 0:
+		return "timers should not run during hitstop"
+	sim.step(0, 0)
+	if b.state_time != stun_left - 1:
+		return "timers should resume after hitstop"
 	return ""
 
 

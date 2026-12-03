@@ -14,6 +14,7 @@ var _saved := 0
 
 func run() -> void:
 	game.manual = true
+	game.shake_enabled = false
 	FighterView.pulse_override = 1.0
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await _frames(5)
@@ -73,7 +74,7 @@ func run() -> void:
 	p = game.sim.fighters[0]
 	e = game.sim.fighters[1]
 	p.try_guard_break()
-	_step(Fighter.GB_WINDUP_TIME + Fighter.TECH_WINDOW + 3)
+	_step(Fighter.GB_WINDUP_TIME + Fighter.HITSTOP_GRAB + Fighter.TECH_WINDOW + 3)
 	await _shot("06_guard_break")
 	p.try_throw(Vector2i.RIGHT)
 	_step(6)
