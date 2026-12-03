@@ -8,6 +8,11 @@ original two-handed longsword knight against an AI copy of the same knight.
 All art is drawn in code, so there are no assets to import.
 Open the folder in Godot 4.3 or newer and press **F5**.
 
+**Prebuilt downloads:** grab the Windows or Linux zip from the
+[Releases](../../releases) page. Builds are made by GitHub Actions
+(`.github/workflows/build.yml`). Pushing a tag like `v0.2.0` builds
+and publishes a new release.
+
 ## Controls
 
 | Action | Keys |
