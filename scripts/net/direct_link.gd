@@ -3,7 +3,8 @@ extends RefCounted
 ## Direct-IP handshake over UDP (no server).
 ##
 ## Host: binds a port and waits for "KDHELLO|<protocol>", answers
-##       "KDWELCOME|<protocol>|<first_to>". The host is player 1 (side 0).
+##       "KDWELCOME|<protocol>|<first_to>|<tempo>". The host is player 1 (side 0)
+##       and its match settings are used.
 ## Join: sends HELLO to ip:port every 200 ms until WELCOME arrives.
 ## The host must be reachable: same LAN, or a forwarded UDP port.
 
@@ -13,6 +14,7 @@ const HELLO_INTERVAL_MS := 200
 var socket := PacketPeerUDP.new()
 var is_host := false
 var first_to := 3
+var tempo := DuelSim.DEFAULT_TEMPO
 var host_ip := ""
 var host_port := 0
 var peer_ip := ""
@@ -24,9 +26,10 @@ var _start_ms := 0
 var _last_send_ms := 0
 
 
-func host(port: int, first_to_rounds: int) -> Error:
+func host(port: int, first_to_rounds: int, tempo_pct: int) -> Error:
 	is_host = true
 	first_to = first_to_rounds
+	tempo = tempo_pct
 	_start_ms = Time.get_ticks_msec()
 	return socket.bind(port)
 
@@ -54,7 +57,7 @@ func _hello() -> String:
 
 
 func _welcome() -> String:
-	return "KDWELCOME|%d|%d" % [RollbackSession.PROTOCOL, first_to]
+	return "KDWELCOME|%d|%d|%d" % [RollbackSession.PROTOCOL, first_to, tempo]
 
 
 func poll() -> void:
@@ -87,11 +90,12 @@ func poll() -> void:
 		if not is_host and parts.size() >= 1 and parts[0] == "KDBADVER":
 			failed = "The host is running a different game version"
 			return
-		if not is_host and parts.size() == 3 and parts[0] == "KDWELCOME" and ip == host_ip:
+		if not is_host and parts.size() == 4 and parts[0] == "KDWELCOME" and ip == host_ip:
 			if int(parts[1]) != RollbackSession.PROTOCOL:
 				failed = "The host is running a different game version"
 				return
 			first_to = clampi(int(parts[2]), 1, DuelSim.MAX_FIRST_TO)
+			tempo = clampi(int(parts[3]), DuelSim.MIN_TEMPO, DuelSim.MAX_TEMPO)
 			peer_ip = ip
 			peer_port = port
 			done = true

@@ -38,7 +38,9 @@ and publishes a new release.
 In local versus, player 1 uses the keyboard and player 2 the first controller.
 
 **Match setup.** The main menu has a **first to N** chooser (1 to 99 round
-wins, buttons for -10 / -1 / +1 / +10) and the mode buttons. Menus work with
+wins, buttons for -10 / -1 / +1 / +10), a **pace** chooser and the mode
+buttons. Pace stretches every action's timing: 100% is the original (fast)
+speed, higher is slower and easier to read (70% to 250%, default 140%). Menus work with
 the mouse, the arrow keys + Enter, or the d-pad + A. Each round starts with full
 health and stamina. A double KO scores for nobody. When a match ends, both
 players must confirm to start a rematch.
@@ -54,6 +56,7 @@ The HUD help text switches to controller buttons once you use a pad.
   around *you* on the side the swing will land. Move your guard arc under it
   to block. The rival's guard icon above its head is also mirrored to show
   that side.
+* Times below are at the default 140% pace.
 * **Light**: 12 dmg, 0.7 s wind-up. **Heavy**: 24 dmg, 1.25 s wind-up.
 * **Chains**: if you attack again within 0.7 s of recovering, the attack winds
   up 15% faster. The third attack in a chain is a finisher (x1.35 damage).
@@ -101,7 +104,8 @@ second, so a desync is reported instead of going unnoticed.
 3. **Create a lobby** to get a code like `K7QX2M`, or type a friend's code and
    **Join**. A lobby holds up to **10 people** and up to **5 duels at the same
    time**.
-4. Select an idle player and **Challenge** them (with your first-to setting).
+4. Select an idle player and **Challenge** them (with your first-to and pace
+   settings).
    They accept or decline.
 
 When a duel starts, the two games try to connect directly over UDP (hole
@@ -114,7 +118,7 @@ some latency. Leaving a duel puts both players back in the lobby.
 **Direct IP** -> **Host** opens a UDP port (default 24690). The other player
 enters `your.ip.address:24690` and presses **Join**. Over the internet the host
 must forward that UDP port on their router. On a LAN it works as is. The host's
-first-to setting is used.
+first-to and pace settings are used.
 
 ### Running the matchmaking server
 
@@ -157,9 +161,11 @@ All of these run in CI on every push.
 * `scripts/tests/`: engine tests and the online test bot
 
 Tuning constants are at the top of `scripts/sim/fighter.gd` (times are in
-frames at 60 per second). `TEMPO_PCT` there sets the overall game speed: every
-duration is its base value times `TEMPO_PCT / 100` (100 = the original fast
-pace, currently 140). Hitstop lengths are the `HITSTOP_*` constants. The
+frames at 60 per second). Durations marked `(T)` are base values at 100% pace;
+the match's pace scales them at runtime through `DuelSim.t()`. The default and
+the allowed range of the pace are `DEFAULT_TEMPO`, `MIN_TEMPO` and `MAX_TEMPO`
+in `scripts/sim/duel_sim.gd` (keep `server/matchmaker.py` in step). Hitstop
+lengths are the `HITSTOP_*` constants. The
 impact effects are in `scripts/view/fx.gd`.
 
 See [`docs/MULTIPLAYER_PLAN.md`](docs/MULTIPLAYER_PLAN.md) for the design of

@@ -23,11 +23,13 @@ const DEFAULT_SERVER := "127.0.0.1:24680"
 const DEFAULT_PORT := 24690
 
 var first_to := 3
+var tempo := DuelSim.DEFAULT_TEMPO   ## pace in percent (100 = original speed, higher = slower)
 var screen: Screen = Screen.NONE
 
 var _root: Control
 var _screens := {}
 var _first_to_labels: Array[Label] = []
+var _tempo_labels: Array[Label] = []
 var _status_labels := {}
 
 # Online widgets.
@@ -129,7 +131,8 @@ func set_incoming(msg: Dictionary) -> void:
 		_incoming_box.visible = false
 		return
 	_incoming_from = int(msg.get("from", -1))
-	_incoming_label.text = "%s challenges you (first to %d)" % [str(msg.get("name", "?")), int(msg.get("first_to", 3))]
+	_incoming_label.text = "%s challenges you (first to %d, pace %d%%)" % [str(msg.get("name", "?")),
+		int(msg.get("first_to", 3)), int(msg.get("tempo", DuelSim.DEFAULT_TEMPO))]
 	_incoming_box.visible = true
 	var accept := _first_focusable(_incoming_box)
 	if accept != null:
@@ -210,47 +213,63 @@ func _status(parent: Control, s: Screen) -> void:
 	_status_labels[s] = _label(parent, "", 13)
 
 
-## "First to" selector: [-10] [-1]  N  [+1] [+10]
-func _first_to_row(parent: Control) -> void:
-	var cap := Label.new()
-	cap.text = "FIRST TO (round wins)"
-	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	parent.add_child(cap)
+## Match settings: the "first to" selector [-10] [-1]  N  [+1] [+10] and the
+## pace selector [-10]  140%  [+10]. Online, the challenger's (or the direct
+## host's) settings are used for the duel.
+func _match_settings(parent: Control) -> void:
+	_first_to_labels.append(_stepper(parent, "FIRST TO", "round wins needed", [-10, -1, 1, 10], _change_first_to))
+	_tempo_labels.append(_stepper(parent, "PACE", "100% = original speed, higher = slower", [-10, 10], _change_tempo))
+
+
+## One row: caption, then +/- buttons around a value label (returned).
+func _stepper(parent: Control, caption: String, hint: String, deltas: Array, on_change: Callable) -> Label:
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 6)
+	row.tooltip_text = hint
 	parent.add_child(row)
-	for d: int in [-10, -1]:
-		_small_button(row, "%d" % d, d)
+	var cap := Label.new()
+	cap.text = caption
+	cap.custom_minimum_size = Vector2(90, 0)
+	cap.tooltip_text = hint
+	cap.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(cap)
 	var n := Label.new()
-	n.custom_minimum_size = Vector2(70, 0)
+	n.custom_minimum_size = Vector2(80, 0)
 	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	n.add_theme_font_size_override("font_size", 30)
-	row.add_child(n)
-	_first_to_labels.append(n)
-	for d: int in [1, 10]:
-		_small_button(row, "+%d" % d, d)
+	n.add_theme_font_size_override("font_size", 26)
+	for d: int in deltas:
+		if d > 0 and n.get_parent() == null:
+			row.add_child(n)
+		var b := Button.new()
+		b.text = ("+%d" if d > 0 else "%d") % d
+		b.custom_minimum_size = Vector2(52, 34)
+		b.pressed.connect(on_change.bind(d))
+		row.add_child(b)
+	return n
 
 
-func _small_button(row: Control, text: String, delta: int) -> void:
-	var b := Button.new()
-	b.text = text
-	b.custom_minimum_size = Vector2(52, 34)
-	b.pressed.connect(func() -> void:
-		first_to = clampi(first_to + delta, 1, DuelSim.MAX_FIRST_TO)
-		_refresh_first_to())
-	row.add_child(b)
+func _change_first_to(delta: int) -> void:
+	first_to = clampi(first_to + delta, 1, DuelSim.MAX_FIRST_TO)
+	_refresh_first_to()
+
+
+func _change_tempo(delta: int) -> void:
+	tempo = clampi(tempo + delta, DuelSim.MIN_TEMPO, DuelSim.MAX_TEMPO)
+	_refresh_first_to()
 
 
 func _refresh_first_to() -> void:
 	for l in _first_to_labels:
 		l.text = str(first_to)
+	for l in _tempo_labels:
+		l.text = "%d%%" % tempo
 
 
 func _build_main() -> void:
 	var box := _panel(Screen.MAIN, "OTAKOS KNIGHT DUEL")
 	_label(box, "Three-guard tile duels", 13, Color(0.6, 0.6, 0.65))
-	_first_to_row(box)
+	_match_settings(box)
 	_button(box, "Versus AI", func() -> void: start_ai.emit(false))
 	_button(box, "Training (AI only defends)", func() -> void: start_ai.emit(true))
 	_button(box, "Local Versus (P1 keyboard, P2 controller)", func() -> void: start_local.emit())
@@ -273,7 +292,7 @@ func _build_online() -> void:
 	actions.add_theme_constant_override("separation", 8)
 	box.add_child(actions)
 	_lobby_actions = actions
-	_first_to_row(actions)
+	_match_settings(actions)
 	_button(actions, "Create a lobby", func() -> void: create_lobby.emit())
 	var row := HBoxContainer.new()
 	actions.add_child(row)
@@ -300,7 +319,7 @@ func _build_lobby() -> void:
 	_members.custom_minimum_size = Vector2(0, 170)
 	_members.item_activated.connect(func(_i: int) -> void: _challenge_selected())
 	box.add_child(_members)
-	_first_to_row(box)
+	_match_settings(box)
 	_challenge_btn = _button(box, "Challenge selected player", func() -> void: _challenge_selected())
 	var inc := VBoxContainer.new()
 	box.add_child(inc)
@@ -337,7 +356,7 @@ func _challenge_selected() -> void:
 func _build_direct() -> void:
 	var box := _panel(Screen.DIRECT, "DIRECT IP")
 	_label(box, "Host on a UDP port (forward it on your router for internet play), or join a host's address.", 12, Color(0.6, 0.6, 0.65))
-	_first_to_row(box)
+	_match_settings(box)
 	_port_edit = _edit(box, "Host port", str(DEFAULT_PORT), "24690")
 	_button(box, "Host", func() -> void: direct_host.emit(int(_port_edit.text)))
 	_addr_edit = _edit(box, "Join address", "127.0.0.1:%d" % DEFAULT_PORT, "ip:port")

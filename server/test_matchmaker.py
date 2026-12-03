@@ -100,8 +100,11 @@ class MatchmakerTests(unittest.IsolatedAsyncioTestCase):
             members.append(c)
         return code, members
 
-    async def duel(self, a, b, first_to=3):
-        a.send({"t": "challenge", "to": b.id, "first_to": first_to})
+    async def duel(self, a, b, first_to=3, tempo=None):
+        msg = {"t": "challenge", "to": b.id, "first_to": first_to}
+        if tempo is not None:
+            msg["tempo"] = tempo
+        a.send(msg)
         ch = await b.expect("challenge")
         b.send({"t": "respond", "from": ch["from"], "accept": True})
         return await a.expect("duel_start"), await b.expect("duel_start")
@@ -163,6 +166,16 @@ class MatchmakerTests(unittest.IsolatedAsyncioTestCase):
         _, (a, b) = await self.lobby_of(2)
         sa, _ = await self.duel(a, b, first_to=500)
         self.assertEqual(sa["first_to"], 99)
+
+    async def test_tempo_is_passed_on_and_clamped(self):
+        _, (a, b) = await self.lobby_of(2)
+        a.send({"t": "challenge", "to": b.id, "first_to": 3, "tempo": 9999})
+        self.assertEqual((await b.expect("challenge"))["tempo"], matchmaker.MAX_TEMPO)
+        a.send({"t": "challenge", "to": b.id, "first_to": 3})   # no tempo: the default
+        await b.expect("challenge_cancelled")
+        self.assertEqual((await b.expect("challenge"))["tempo"], matchmaker.DEFAULT_TEMPO)
+        sa, sb = await self.duel(a, b, tempo=180)
+        self.assertEqual((sa["tempo"], sb["tempo"]), (180, 180))
 
     async def test_decline(self):
         _, (a, b) = await self.lobby_of(2)

@@ -18,6 +18,12 @@ const MAP: Array[String] = [
 ]
 const STARTS: Array[Vector2i] = [Vector2i(2, 4), Vector2i(9, 3)]
 const MAX_FIRST_TO := 99
+## Pace: every (T) duration in Fighter is multiplied by tempo / 100.
+## 100 = the original fast pace; higher = slower and easier to read.
+## Chosen per match in the menu (online, the challenger's / host's value).
+const DEFAULT_TEMPO := 140
+const MIN_TEMPO := 70
+const MAX_TEMPO := 250
 const ROUND_INTRO_FRAMES := 90
 const ROUND_OVER_FRAMES := 120
 const INPUT_BUFFER_FRAMES := 11
@@ -27,7 +33,7 @@ const BACKSTEP_TAP_FRAMES := 12
 ## A dodge waits this many frames after the direction press, so two keys
 ## pressed slightly apart (W then D) still give one diagonal dodge.
 const DODGE_CHORD_FRAMES := 2
-const HEADER_FIELDS := 21
+const HEADER_FIELDS := 22
 
 enum Phase { ROUND_INTRO, FIGHT, ROUND_OVER, MATCH_OVER }
 
@@ -37,6 +43,7 @@ var walls := {}
 var astar := AStarGrid2D.new()
 var fighters: Array[Fighter] = []
 var first_to := 3
+var tempo := DEFAULT_TEMPO
 ## Sides that count as "ready" for a rematch automatically (the AI).
 var auto_ready: Array[bool] = [false, false]
 ## Events produced while stepping: [frame, fighter_index, text, color].
@@ -62,8 +69,9 @@ var dodge_buf_time: Array[int] = [0, 0]   ## frames the buffered dodge stays val
 
 
 
-func _init(first_to_rounds: int = 3) -> void:
+func _init(first_to_rounds: int = 3, tempo_pct: int = DEFAULT_TEMPO) -> void:
 	first_to = clampi(first_to_rounds, 1, MAX_FIRST_TO)
+	tempo = clampi(tempo_pct, MIN_TEMPO, MAX_TEMPO)
 	_build_map()
 	for i in 2:
 		var f := Fighter.new()
@@ -294,6 +302,11 @@ func _hitstop_step(inputs: Array[int]) -> void:
 	frame += 1
 
 
+## A base duration (frames at the original pace) scaled to this match's pace.
+func t(base_frames: int) -> int:
+	return (base_frames * tempo + 50) / 100
+
+
 func add_hitstop(frames: int) -> void:
 	hitstop = maxi(hitstop, frames)
 
@@ -312,7 +325,7 @@ func save_state() -> PackedInt64Array:
 			prev_input[0], prev_input[1], buf_action[0], buf_action[1],
 			buf_time[0], buf_time[1], int(ready[0]), int(ready[1]), hitstop,
 			dodge_hold[0], dodge_hold[1], int(dodge_used[0]), int(dodge_used[1]),
-			dodge_buf[0] | (dodge_buf_time[0] << 4), dodge_buf[1] | (dodge_buf_time[1] << 4)]:
+			dodge_buf[0] | (dodge_buf_time[0] << 4), dodge_buf[1] | (dodge_buf_time[1] << 4), tempo]:
 		s.append(v)
 	for f in fighters:
 		f.save_into(s)
@@ -334,6 +347,7 @@ func load_state(s: PackedInt64Array) -> void:
 	dodge_used = [s[17] != 0, s[18] != 0]
 	dodge_buf = [s[19] & 0xF, s[20] & 0xF]
 	dodge_buf_time = [s[19] >> 4, s[20] >> 4]
+	tempo = s[21]
 	var i := HEADER_FIELDS
 	for f in fighters:
 		i = f.load_from(s, i)

@@ -89,7 +89,7 @@ func _defend() -> void:
 	if _parry_planned:
 		if foe.state != Fighter.S.WINDUP or foe.action_id != _seen_attack:
 			_parry_planned = false
-		elif foe.state_time <= int(Fighter.PARRY_WINDOW * 0.75) \
+		elif foe.state_time <= sim.t(Fighter.PARRY_WINDOW) * 3 / 4 \
 				and me.guard == Fighter.mirror(foe.attack_dir) and me.state == Fighter.S.IDLE:
 			_parry_planned = false
 			me.try_heavy()
@@ -187,14 +187,14 @@ func _attack() -> void:
 	if foe.state == Fighter.S.STAGGER or foe.state == Fighter.S.GUARD_BROKEN:
 		if reach:
 			me.set_guard(randi() % 3)
-			if foe.state_time > Fighter.HEAVY_WINDUP + 6:
+			if foe.state_time > sim.t(Fighter.HEAVY_WINDUP) + 6:
 				me.try_heavy()
 			else:
 				me.try_light()
 		else:
 			me.try_move(sim.next_step_toward(me.cell, foe.cell))
 		return
-	if foe.state == Fighter.S.RECOVERY and foe.state_time > Fighter.GB_WINDUP_TIME + 6 and reach:
+	if foe.state == Fighter.S.RECOVERY and foe.state_time > sim.t(Fighter.GB_WINDUP_TIME) + 6 and reach:
 		me.try_guard_break()
 		_think = randf_range(0.3, 0.7)
 		return
@@ -228,7 +228,7 @@ func _attack() -> void:
 		_pick_dir()
 		if me.try_heavy() and me.state == Fighter.S.WINDUP:
 			_feint_plan = "gb" if randf() < 0.6 else "bash"
-			_feint_at = randi_range(Fighter.FEINT_CUTOFF + 5, Fighter.HEAVY_WINDUP * 2 / 3)
+			_feint_at = randi_range(sim.t(Fighter.FEINT_CUTOFF) + 5, sim.t(Fighter.HEAVY_WINDUP) * 2 / 3)
 	else:
 		_think = randf_range(0.6, 1.2)   # hold and watch
 

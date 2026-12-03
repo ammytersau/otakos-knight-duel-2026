@@ -111,8 +111,8 @@ func _ready() -> void:
 # Modes
 # ============================================================================
 
-func _new_sim(first_to: int) -> void:
-	sim = DuelSim.new(first_to)
+func _new_sim(first_to: int, tempo: int = DuelSim.DEFAULT_TEMPO) -> void:
+	sim = DuelSim.new(first_to, tempo)
 	for i in 2:
 		views[i].bind(sim.fighters[i])
 		views[i].tabard_color = colors[i]
@@ -136,7 +136,7 @@ func in_match() -> bool:
 
 
 func start_offline(new_mode: Mode, train: bool = false, first_to: int = -1) -> void:
-	_new_sim(first_to if first_to > 0 else menus.first_to)
+	_new_sim(first_to if first_to > 0 else menus.first_to, menus.tempo)
 	mode = new_mode
 	training = train
 	viewer = 0
@@ -376,7 +376,7 @@ func _connect_failed(reason: String) -> void:
 
 
 func _start_online_match() -> void:
-	_new_sim(duel.first_to)
+	_new_sim(duel.first_to, duel.tempo)
 	session = RollbackSession.new(sim, duel.transport, duel.side)
 	viewer = duel.side
 	var me := _player_name if duel.kind == OnlineDuel.Kind.LOBBY else "You"
@@ -455,8 +455,8 @@ func _on_lobby_message(msg: Dictionary) -> void:
 			if mode == Mode.NONE and duel == null:
 				menus.set_incoming(msg)
 		"challenge_sent":
-			menus.set_status(Menus.Screen.LOBBY, "Challenge sent to %s (first to %d)..." % [
-				str(msg.get("name", "?")), int(msg.get("first_to", 3))])
+			menus.set_status(Menus.Screen.LOBBY, "Challenge sent to %s (first to %d, pace %d%%)..." % [
+				str(msg.get("name", "?")), int(msg.get("first_to", 3)), int(msg.get("tempo", DuelSim.DEFAULT_TEMPO))])
 		"challenge_cancelled":
 			menus.set_incoming({})
 		"declined":
@@ -515,7 +515,7 @@ func _on_join_lobby(code: String) -> void:
 
 
 func _on_challenge(id: int) -> void:
-	lobby.send_msg({"t": "challenge", "to": id, "first_to": menus.first_to})
+	lobby.send_msg({"t": "challenge", "to": id, "first_to": menus.first_to, "tempo": menus.tempo})
 
 
 func _on_respond(from_id: int, accept: bool) -> void:
@@ -531,7 +531,7 @@ func _on_direct_host(port: int) -> void:
 		menus.set_status(Menus.Screen.DIRECT, "Pick a port between 1 and 65535", true)
 		return
 	var d := OnlineDuel.new()
-	d.start_direct_host(port, menus.first_to)
+	d.start_direct_host(port, menus.first_to, menus.tempo)
 	begin_duel(d, Menus.Screen.DIRECT)
 
 

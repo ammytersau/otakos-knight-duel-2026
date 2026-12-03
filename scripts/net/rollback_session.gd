@@ -15,7 +15,7 @@ extends RefCounted
 ##   sides stay in step.
 ## * Checksums of confirmed frames are exchanged to detect desyncs.
 
-const PROTOCOL := 1
+const PROTOCOL := 2
 const INPUT_DELAY := 2
 const MAX_PREDICTION := 8
 const SEND_WINDOW := 32

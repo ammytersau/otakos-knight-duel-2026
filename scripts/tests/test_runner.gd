@@ -16,6 +16,7 @@ func run() -> void:
 	_case("matches finish and rematch", _test_match_flow)
 	_case("dodge: hold dodge, then a direction", _test_dodge_input)
 	_case("hitstop freezes the duel on impact", _test_hitstop)
+	_case("pace setting scales action timings", _test_tempo)
 	_case("rollback: perfect link", _test_rollback.bind(0, 0, 0, 11, 1.0))
 	_case("rollback: 100 ms latency + jitter", _test_rollback.bind(6, 3, 0, 12, 1.0))
 	_case("rollback: 20% packet loss", _test_rollback.bind(4, 2, 20, 13, 1.0))
@@ -158,7 +159,7 @@ func _test_match_flow() -> String:
 	sim.fighters[0].set_guard(Fighter.G_TOP)
 	if not sim.fighters[0].try_light():
 		return "light attack refused"
-	for i in Fighter.LIGHT_WINDUP + DuelSim.ROUND_OVER_FRAMES + 5:
+	for i in sim.t(Fighter.LIGHT_WINDUP) + DuelSim.ROUND_OVER_FRAMES + 5:
 		sim.step(0, 0)
 	if sim.phase != DuelSim.Phase.MATCH_OVER or sim.match_winner() != 0:
 		return "expected P1 to win the first-to-1 match (phase %d, score %s)" % [sim.phase, sim.score]
@@ -250,6 +251,23 @@ func _test_hitstop() -> String:
 	sim.step(0, 0)
 	if b.state_time != stun_left - 1:
 		return "timers should resume after hitstop"
+	return ""
+
+
+func _test_tempo() -> String:
+	var windups: Array[int] = []
+	for tempo: int in [100, 200]:
+		var sim := DuelSim.new(3, tempo)
+		sim.phase = DuelSim.Phase.FIGHT
+		if not sim.fighters[0].try_heavy():
+			return "heavy refused at pace %d" % tempo
+		windups.append(sim.fighters[0].state_time)
+	if windups != [Fighter.HEAVY_WINDUP, Fighter.HEAVY_WINDUP * 2]:
+		return "heavy wind-ups %s, expected base and double" % [windups]
+	if DuelSim.new(3, 100).checksum() == DuelSim.new(3, 200).checksum():
+		return "the pace should be part of the checked state (catches mismatched settings online)"
+	if DuelSim.new(3, 9999).tempo != DuelSim.MAX_TEMPO:
+		return "pace should be clamped"
 	return ""
 
 

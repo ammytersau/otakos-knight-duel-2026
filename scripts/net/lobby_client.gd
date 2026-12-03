@@ -8,7 +8,7 @@ signal connected
 signal disconnected
 signal message(msg: Dictionary)
 
-const PROTOCOL := 1
+const PROTOCOL := 2   # must match server/matchmaker.py
 const MAX_BUFFER := 1 << 20
 
 enum Status { IDLE, CONNECTING, OPEN, CLOSED }

@@ -24,12 +24,15 @@ import time
 from dataclasses import dataclass, field
 from typing import Optional
 
-PROTOCOL = 1
+PROTOCOL = 2  # 2: challenges and duels carry the pace ("tempo")
 CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I lookalikes
 CODE_LENGTH = 6
 MAX_MEMBERS = 10
 MAX_DUELS = 5
 MAX_FIRST_TO = 99
+DEFAULT_TEMPO = 140  # pace in percent; must match DuelSim.DEFAULT_TEMPO / MIN / MAX
+MIN_TEMPO = 70
+MAX_TEMPO = 250
 MAX_NAME = 16
 MAX_LINE = 16 * 1024
 MAX_RELAY_PAYLOAD = 4096
@@ -46,6 +49,7 @@ class Duel:
     lobby: "Lobby"
     players: list  # [Client, Client]; index = side
     first_to: int
+    tempo: int
     tokens: list  # per side
     public: list = field(default_factory=lambda: [None, None])  # (ip, port)
     local: list = field(default_factory=lambda: [None, None])
@@ -74,7 +78,7 @@ class Client:
     greeted: bool = False
     lobby: Optional[Lobby] = None
     duel: Optional[Duel] = None
-    outgoing: Optional[tuple] = None  # (target_id, first_to, timestamp)
+    outgoing: Optional[tuple] = None  # (target_id, first_to, tempo, timestamp)
 
     @property
     def status(self) -> str:
@@ -286,10 +290,15 @@ class Matchmaker:
             first_to = max(1, min(MAX_FIRST_TO, int(msg.get("first_to", 3))))
         except (TypeError, ValueError):
             first_to = 3
+        try:
+            tempo = max(MIN_TEMPO, min(MAX_TEMPO, int(msg.get("tempo", DEFAULT_TEMPO))))
+        except (TypeError, ValueError):
+            tempo = DEFAULT_TEMPO
         self.cancel_outgoing(c)
-        c.outgoing = (target.id, first_to, time.monotonic())
-        self.send(target, {"t": "challenge", "from": c.id, "name": c.name, "first_to": first_to})
-        self.send(c, {"t": "challenge_sent", "to": target.id, "name": target.name, "first_to": first_to})
+        c.outgoing = (target.id, first_to, tempo, time.monotonic())
+        self.send(target, {"t": "challenge", "from": c.id, "name": c.name, "first_to": first_to, "tempo": tempo})
+        self.send(c, {"t": "challenge_sent", "to": target.id, "name": target.name,
+                      "first_to": first_to, "tempo": tempo})
 
     def cancel_outgoing(self, c: Client) -> None:
         if c.outgoing and c.lobby:
@@ -313,11 +322,11 @@ class Matchmaker:
             challenger is None
             or not challenger.outgoing
             or challenger.outgoing[0] != c.id
-            or time.monotonic() - challenger.outgoing[2] > CHALLENGE_TTL
+            or time.monotonic() - challenger.outgoing[3] > CHALLENGE_TTL
         ):
             self.error(c, "That challenge is no longer open")
             return
-        first_to = challenger.outgoing[1]
+        first_to, tempo = challenger.outgoing[1], challenger.outgoing[2]
         challenger.outgoing = None
         if not msg.get("accept"):
             self.send(challenger, {"t": "declined", "by": c.id, "name": c.name})
@@ -330,16 +339,17 @@ class Matchmaker:
             self.send(challenger, {"t": "declined", "by": c.id, "name": c.name})
             return
         self.cancel_outgoing(c)
-        self.start_duel(lobby, challenger, c, first_to)
+        self.start_duel(lobby, challenger, c, first_to, tempo)
 
     # ---------------------------------------------------------------- duels
 
-    def start_duel(self, lobby: Lobby, p0: Client, p1: Client, first_to: int) -> None:
+    def start_duel(self, lobby: Lobby, p0: Client, p1: Client, first_to: int, tempo: int = DEFAULT_TEMPO) -> None:
         duel = Duel(
             id=secrets.token_hex(6),
             lobby=lobby,
             players=[p0, p1],
             first_to=first_to,
+            tempo=tempo,
             tokens=[secrets.token_hex(12), secrets.token_hex(12)],
         )
         lobby.duels[duel.id] = duel
@@ -352,10 +362,12 @@ class Matchmaker:
                 "side": side,
                 "opponent": duel.players[1 - side].name,
                 "first_to": first_to,
+                "tempo": tempo,
                 "token": duel.tokens[side],
                 "udp_port": self.udp_port,
             })
-        log.info("duel %s in %s: %s vs %s (first to %d)", duel.id, lobby.code, p0.name, p1.name, first_to)
+        log.info("duel %s in %s: %s vs %s (first to %d, pace %d%%)", duel.id, lobby.code, p0.name, p1.name,
+                 first_to, tempo)
         self.broadcast_lobby(lobby)
 
     def end_duel(self, duel: Duel, by: Optional[Client], reason: str) -> None:

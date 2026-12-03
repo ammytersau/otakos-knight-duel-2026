@@ -5,7 +5,6 @@ extends Node2D
 ## Walking glides at the pace of the move cooldown (one tile per step), so a
 ## held direction reads as continuous motion. Bigger jumps (dodges, throws)
 ## catch up faster.
-const WALK_SPEED := float(Game.TILE) * Fighter.FPS / Fighter.MOVE_CD * 1.1
 const CATCH_UP := 10.0
 const SHOUT_TEXT := "Miserum!"
 ## Angle (in the knight's own frame: 0 = facing, -PI/2 = own left) of each
@@ -51,7 +50,8 @@ func kick(offset: Vector2) -> void:
 
 func update_visual(delta: float) -> void:
 	var target := Game.cell_to_world(fighter.cell)
-	var speed := maxf(WALK_SPEED, _base.distance_to(target) * CATCH_UP)
+	var walk_speed := float(Game.TILE) * Fighter.FPS / fighter.sim.t(Fighter.MOVE_CD) * 1.1
+	var speed := maxf(walk_speed, _base.distance_to(target) * CATCH_UP)
 	_base = _base.move_toward(target, speed * delta)
 	_kick = _kick.lerp(Vector2.ZERO, minf(1.0, 14.0 * delta))
 	position = _base + _kick
@@ -168,7 +168,7 @@ func _draw() -> void:
 	var blade := steel.lightened(0.15)
 	if f.state == Fighter.S.WINDUP:
 		# The blade heats up as the swing winds up; gold once it can be parried.
-		var hot := Color(1, 0.85, 0.2) if f.state_time <= Fighter.PARRY_WINDOW \
+		var hot := Color(1, 0.85, 0.2) if f.state_time <= f.sim.t(Fighter.PARRY_WINDOW) \
 			else (Color(1, 0.45, 0.1) if f.attack_kind == Fighter.KIND_HEAVY else Color(1, 0.2, 0.15))
 		blade = blade.lerp(hot, 0.35 + 0.65 * _progress())
 		draw_line(grip, tip, Color(hot, 0.3), 10.0)                     # glow
@@ -246,7 +246,7 @@ func _draw_guard_indicator(c: Vector2) -> void:
 	if attacking:
 		# Wind-up timer ring; turns gold once inside the parry window.
 		var frac := clampf(float(f.state_time) / maxf(float(f.state_total), 1.0), 0.0, 1.0)
-		var ring := Color(1, 0.85, 0.2) if f.state_time <= Fighter.PARRY_WINDOW else Color(1, 1, 1, 0.8)
+		var ring := Color(1, 0.85, 0.2) if f.state_time <= f.sim.t(Fighter.PARRY_WINDOW) else Color(1, 1, 1, 0.8)
 		draw_arc(c + Vector2(0, -2), 32, -PI / 2, -PI / 2 + TAU * frac, 24, ring, 2.0)
 	var font := ThemeDB.fallback_font
 	if f.state == Fighter.S.GB_WINDUP:
@@ -333,7 +333,7 @@ func _draw_telegraph(face_a: float) -> void:
 			var a: float = PI if f.attack_dir == Fighter.G_TOP else SIDE_ANGLE[f.attack_dir]
 			var heavy := f.attack_kind == Fighter.KIND_HEAVY
 			var span := 0.85 if heavy else 0.7
-			var parry := f.state_time <= Fighter.PARRY_WINDOW
+			var parry := f.state_time <= f.sim.t(Fighter.PARRY_WINDOW)
 			var col := Color(1, 0.85, 0.2) if parry else (Color(1, 0.45, 0.1) if heavy else Color(1, 0.2, 0.15))
 			var w := 7.0 if heavy else 5.0
 			draw_arc(at, TELEGRAPH_R, a - span, a + span, 16, Color(col, 0.25), w)          # track

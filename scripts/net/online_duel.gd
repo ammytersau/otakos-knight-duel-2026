@@ -10,6 +10,7 @@ enum Kind { LOBBY, DIRECT_HOST, DIRECT_JOIN }
 var kind: Kind = Kind.LOBBY
 var side := 0
 var first_to := 3
+var tempo := DuelSim.DEFAULT_TEMPO
 var opponent_name := "Rival"
 var duel_id := ""
 var lobby: LobbyClient
@@ -34,6 +35,7 @@ func start_lobby(client: LobbyClient, msg: Dictionary, relay_only: bool = false)
 	duel_id = str(msg.get("duel", ""))
 	side = clampi(int(msg.get("side", 0)), 0, 1)
 	first_to = clampi(int(msg.get("first_to", 3)), 1, DuelSim.MAX_FIRST_TO)
+	tempo = clampi(int(msg.get("tempo", DuelSim.DEFAULT_TEMPO)), DuelSim.MIN_TEMPO, DuelSim.MAX_TEMPO)
 	opponent_name = str(msg.get("opponent", "Rival"))
 	if force_relay:
 		_request_relay()
@@ -44,13 +46,14 @@ func start_lobby(client: LobbyClient, msg: Dictionary, relay_only: bool = false)
 		_request_relay()
 
 
-func start_direct_host(port: int, first_to_rounds: int) -> void:
+func start_direct_host(port: int, first_to_rounds: int, tempo_pct: int) -> void:
 	kind = Kind.DIRECT_HOST
 	side = 0
 	first_to = first_to_rounds
+	tempo = tempo_pct
 	opponent_name = "Guest"
 	_link = DirectLink.new()
-	var err := _link.host(port, first_to_rounds)
+	var err := _link.host(port, first_to_rounds, tempo_pct)
 	if err != OK:
 		failed = "Could not open UDP port %d (%s)" % [port, error_string(err)]
 		return
@@ -113,6 +116,7 @@ func poll() -> void:
 					failed = _link.failed
 				elif _link.done:
 					first_to = _link.first_to
+					tempo = _link.tempo
 					transport = _link.make_transport()
 					ready = true
 					status = ""

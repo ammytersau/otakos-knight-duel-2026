@@ -44,7 +44,7 @@ func run() -> void:
 	e.set_guard(Fighter.mirror(Fighter.G_TOP))
 	p.set_guard(Fighter.G_RIGHT)
 	e.try_light()
-	_step(Fighter.LIGHT_WINDUP - 12)
+	_step(game.sim.t(Fighter.LIGHT_WINDUP) - 12)
 	await _shot("03_parry_window")
 
 	# 4. Parry: heavy into the incoming attack during the window.
@@ -53,7 +53,7 @@ func run() -> void:
 	e = game.sim.fighters[1]
 	e.set_guard(Fighter.mirror(Fighter.G_RIGHT))
 	e.try_heavy()
-	_step(Fighter.HEAVY_WINDUP - 12)
+	_step(game.sim.t(Fighter.HEAVY_WINDUP) - 12)
 	p.set_guard(Fighter.G_RIGHT)
 	p.try_heavy()
 	_step(7)
@@ -64,7 +64,7 @@ func run() -> void:
 	p = game.sim.fighters[0]
 	e = game.sim.fighters[1]
 	p.try_bash()
-	_step(Fighter.BASH_WINDUP_TIME + 3)
+	_step(game.sim.t(Fighter.BASH_WINDUP_TIME) + 3)
 	p.clear_shout()
 	e.clear_shout()
 	await _shot("05_bashed")
@@ -74,7 +74,7 @@ func run() -> void:
 	p = game.sim.fighters[0]
 	e = game.sim.fighters[1]
 	p.try_guard_break()
-	_step(Fighter.GB_WINDUP_TIME + Fighter.HITSTOP_GRAB + Fighter.TECH_WINDOW + 3)
+	_step(game.sim.t(Fighter.GB_WINDUP_TIME) + Fighter.HITSTOP_GRAB + game.sim.t(Fighter.TECH_WINDOW) + 3)
 	await _shot("06_guard_break")
 	p.try_throw(Vector2i.RIGHT)
 	_step(6)
@@ -117,7 +117,7 @@ func run() -> void:
 	e.set_guard(Fighter.G_LEFT)
 	p.set_guard(Fighter.G_TOP)
 	p.try_heavy()
-	_step(Fighter.HEAVY_WINDUP + 3)
+	_step(game.sim.t(Fighter.HEAVY_WINDUP) + 3)
 	_step(DuelSim.ROUND_OVER_FRAMES + 3)
 	await _shot("10_victory")
 

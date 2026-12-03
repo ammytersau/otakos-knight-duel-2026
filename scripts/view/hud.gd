@@ -42,7 +42,8 @@ func _draw() -> void:
 
 	var score := "%d  -  %d" % [sim.score[left], sim.score[1 - left]]
 	draw_string(font, Vector2(0, PANEL_Y + 26), score, HORIZONTAL_ALIGNMENT_CENTER, W, 20, Color(1, 0.9, 0.6))
-	draw_string(font, Vector2(0, PANEL_Y + 42), "First to %d  -  %s" % [sim.first_to, game.mode_label()],
+	draw_string(font, Vector2(0, PANEL_Y + 42), "First to %d  -  Pace %d%%  -  %s" % [
+		sim.first_to, sim.tempo, game.mode_label()],
 		HORIZONTAL_ALIGNMENT_CENTER, W, 11, Color(0.85, 0.8, 0.65))
 	var info := game.net_info()
 	if info == "":
