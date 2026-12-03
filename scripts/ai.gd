@@ -24,6 +24,22 @@ var _feint_plan := ""       # "", "gb" or "bash": feint the current heavy into t
 var _feint_at := 0.0
 
 
+## Forget all pending reactions and plans (new round).
+func reset() -> void:
+	_think = 1.0
+	_seen_attack = -1
+	_guard_timer = -1.0
+	_parry_planned = false
+	_seen_bash = -1
+	_dodge_timer = -1.0
+	_tech_decided = false
+	_tech_timer = -1.0
+	_hold_decided = false
+	_hold_timer = -1.0
+	_hold_choice = ""
+	_feint_plan = ""
+
+
 func update(delta: float) -> void:
 	if me.is_dead() or foe.is_dead():
 		return

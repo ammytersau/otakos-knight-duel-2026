@@ -130,6 +130,8 @@ var _slash_side := G_TOP
 var _flash := 0.0
 var _no_stam_cd := 0.0
 var _shout_time := 0.0
+## Fixed value for the heavy-attack pulse (>= 0), so screenshots are reproducible.
+static var pulse_override := -1.0
 var _bubble_style: StyleBoxFlat
 
 const SHOUT_TEXT := "Miserum!"
@@ -200,6 +202,31 @@ func _enter(s: S, t: float) -> void:
 	state = s
 	state_time = t
 	state_total = t
+
+
+## Restore everything for a new round and stand on `at`.
+func reset_for_round(at: Vector2i) -> void:
+	cell = at
+	position = game.cell_to_world(at)
+	hp = MAX_HP
+	stamina = MAX_STAMINA
+	stamina_delay = 0.0
+	iframes = 0.0
+	move_cd = 0.0
+	guard = G_TOP
+	attack_kind = ""
+	gb_techable = false
+	stagger_from_parry = false
+	dodge_dir = Vector2i.ZERO
+	_reset_chain()
+	clear_shout()
+	_slash_fx = 0.0
+	_flash = 0.0
+	_enter(S.IDLE, 0.0)
+
+
+func clear_shout() -> void:
+	_shout_time = 0.0
 
 
 func is_dead() -> bool:
@@ -658,6 +685,8 @@ func _draw_guard_indicator(c: Vector2) -> void:
 	var base := Color(0.85, 0.92, 1.0) if is_player else Color(1.0, 0.82, 0.78)
 	var attacking := state == S.WINDUP
 	var pulse := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 60.0)
+	if pulse_override >= 0.0:
+		pulse = pulse_override
 	draw_circle(c + Vector2(0, 1), 4, Color(0, 0, 0, 0.6))
 	for side: int in [G_LEFT, G_TOP, G_RIGHT]:
 		var own_side := side if is_player else mirror(side)  # convert shown side back to own frame

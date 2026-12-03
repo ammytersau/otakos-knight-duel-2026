@@ -27,7 +27,21 @@ and publishes a new release.
 | Shoulder bash | E, or forward dodge + Heavy | Dodge toward the rival + RT / R2 |
 | Throw (while holding a guard break) | a direction | Left stick |
 | Training mode (AI only defends) | T | View / Back (Share) |
-| Restart / Quit | R / Esc | Start (Options) / - |
+| Back to match setup / Quit | R / Esc | Start (Options) / - |
+
+**Match setup.** Every match starts on a setup screen where you choose
+**first to N** round wins, from 1 to 99:
+
+| Setup / results | Keyboard | Controller |
+|---|---|---|
+| Change by 1 | A / D or Left / Right | D-pad or left stick left / right |
+| Change by 10 | W / S or Up / Down | D-pad or left stick up / down |
+| Start match | Enter or Space | A / Cross or Start |
+| Rematch (results screen) | Enter or Space | A / Cross |
+| Back to setup (results screen) | R or Backspace | B / Circle |
+
+Hold a direction to change the number quickly. Each round starts with full
+health and stamina. A double KO scores for nobody.
 
 Lock-on is automatic: both knights face each other within 5 tiles.
 The HUD help text switches to controller buttons once you use a pad.

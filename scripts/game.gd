@@ -18,6 +18,13 @@ const ENEMY_START := Vector2i(9, 3)
 const INPUT_BUFFER := 0.18
 const STICK_DEADZONE := 0.5
 const GUARD_STICK_THRESHOLD := 0.6
+const MAX_FIRST_TO := 99
+const ROUND_INTRO_TIME := 1.5
+const ROUND_OVER_TIME := 2.0
+const MENU_REPEAT_DELAY := 0.4
+const MENU_REPEAT_RATE := 0.07
+
+enum Phase { MENU, ROUND_INTRO, FIGHT, ROUND_OVER, MATCH_OVER }
 
 ## When true, _process does nothing and the caller drives step() (used by tests).
 var manual := false
@@ -32,13 +39,23 @@ var player: Fighter
 var enemy: Fighter
 var ai: DuelAI
 var hud: Hud
-var game_over := false
-var result_text := ""
+var phase: Phase = Phase.MENU
+var phase_time := 0.0
+var first_to := 3          ## round wins needed to take the match (1-99)
+var score_player := 0
+var score_enemy := 0
+var round_num := 1
+## True whenever nobody should be fighting (menu, banners, results).
+var game_over: bool:
+	get:
+		return phase != Phase.FIGHT
 var training := false
 var using_pad := false   ## last input came from a gamepad (switches the HUD help text)
 
 var _buffered := ""
 var _buffer_time := 0.0
+var _menu_hold_dir := 0
+var _menu_hold_t := 0.0
 
 
 func _ready() -> void:
@@ -176,26 +193,135 @@ func next_step_toward(from: Vector2i, to: Vector2i) -> Vector2i:
 func _process(delta: float) -> void:
 	if manual:
 		return
-	if Input.is_action_just_pressed("restart"):
-		get_tree().reload_current_scene()
-		return
 	if Input.is_action_just_pressed("quit"):
 		get_tree().quit()
 		return
 	if Input.is_action_just_pressed("toggle_training"):
 		training = not training
 		ai.training = training
-	if not game_over:
+	match phase:
+		Phase.MENU:
+			_menu_input(delta)
+		Phase.MATCH_OVER:
+			if Input.is_action_just_pressed("menu_confirm"):
+				start_match()
+			elif Input.is_action_just_pressed("restart") or Input.is_action_just_pressed("menu_back"):
+				to_menu()
+		_:
+			if Input.is_action_just_pressed("restart"):
+				to_menu()
+	if phase == Phase.FIGHT:
 		_handle_player_input(delta)
 	step(delta)
 
 
 func step(delta: float) -> void:
-	if not game_over and ai_enabled:
+	if phase == Phase.FIGHT and ai_enabled:
 		ai.update(delta)
 	player.tick(delta)
 	enemy.tick(delta)
+	match phase:
+		Phase.ROUND_INTRO:
+			phase_time -= delta
+			if phase_time <= 0.0:
+				phase = Phase.FIGHT
+		Phase.ROUND_OVER:
+			phase_time -= delta
+			if phase_time <= 0.0:
+				_finish_round()
 	hud.queue_redraw()
+
+
+# ============================================================================
+# Match flow
+# ============================================================================
+
+func start_match() -> void:
+	score_player = 0
+	score_enemy = 0
+	round_num = 1
+	_begin_round()
+
+
+func to_menu() -> void:
+	phase = Phase.MENU
+	reset_fighters(PLAYER_START, ENEMY_START)
+
+
+func _begin_round() -> void:
+	reset_fighters(PLAYER_START, ENEMY_START)
+	phase = Phase.ROUND_INTRO
+	phase_time = ROUND_INTRO_TIME
+
+
+func _finish_round() -> void:
+	var p_alive := not player.is_dead()
+	var e_alive := not enemy.is_dead()
+	if p_alive and not e_alive:
+		score_player += 1
+	elif e_alive and not p_alive:
+		score_enemy += 1
+	if score_player >= first_to or score_enemy >= first_to:
+		phase = Phase.MATCH_OVER
+		return
+	round_num += 1
+	_begin_round()
+
+
+## Text for the round-over banner ("" while the round is still undecided).
+func round_result_text() -> String:
+	var p_dead := player.is_dead()
+	var e_dead := enemy.is_dead()
+	if p_dead and e_dead:
+		return "DOUBLE KO"
+	if e_dead:
+		return "ROUND TO YOU"
+	if p_dead:
+		return "ROUND TO RIVAL"
+	return ""
+
+
+func match_won() -> bool:
+	return score_player >= first_to
+
+
+## Put both knights back on their tiles, fully restored and idle.
+func reset_fighters(pc: Vector2i, ec: Vector2i) -> void:
+	player.reset_for_round(pc)
+	enemy.reset_for_round(ec)
+	player.facing = Vector2i.RIGHT if pc.x <= ec.x else Vector2i.LEFT
+	enemy.facing = -player.facing
+	ai.reset()
+	_buffered = ""
+	for c in get_children():
+		if c is FloatText:
+			c.queue_free()
+
+
+func _menu_input(delta: float) -> void:
+	var dir := 0
+	if Input.is_action_pressed("menu_right"):
+		dir = 1
+	elif Input.is_action_pressed("menu_left"):
+		dir = -1
+	elif Input.is_action_pressed("menu_up"):
+		dir = 10
+	elif Input.is_action_pressed("menu_down"):
+		dir = -10
+	if dir == 0:
+		_menu_hold_dir = 0
+		_menu_hold_t = 0.0
+	elif dir != _menu_hold_dir:
+		_menu_hold_dir = dir
+		_menu_hold_t = 0.0
+		first_to = clampi(first_to + dir, 1, MAX_FIRST_TO)
+	else:
+		_menu_hold_t += delta
+		if _menu_hold_t >= MENU_REPEAT_DELAY:
+			_menu_hold_t -= MENU_REPEAT_RATE
+			first_to = clampi(first_to + dir, 1, MAX_FIRST_TO)
+	if Input.is_action_just_pressed("menu_confirm"):
+		start_match()
 
 
 func _handle_player_input(delta: float) -> void:
@@ -258,9 +384,11 @@ func _do_action(a: String) -> bool:
 	return false
 
 
-func _on_fighter_died(f: Fighter) -> void:
-	game_over = true
-	result_text = "DEFEAT" if f == player else "VICTORY"
+func _on_fighter_died(_f: Fighter) -> void:
+	# Scoring waits until the banner ends, so a same-frame double KO counts as a draw.
+	if phase == Phase.FIGHT:
+		phase = Phase.ROUND_OVER
+		phase_time = ROUND_OVER_TIME
 
 
 func popup(text: String, at: Vector2, color: Color) -> void:
@@ -295,6 +423,13 @@ func _setup_input() -> void:
 	_add_input("restart", [KEY_R], [], [JOY_BUTTON_START])
 	_add_input("toggle_training", [KEY_T], [], [JOY_BUTTON_BACK])
 	_add_input("quit", [KEY_ESCAPE])
+	# Match setup / results screens.
+	_add_input("menu_left", [KEY_A, KEY_LEFT], [], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
+	_add_input("menu_right", [KEY_D, KEY_RIGHT], [], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
+	_add_input("menu_up", [KEY_W, KEY_UP], [], [JOY_BUTTON_DPAD_UP], [[JOY_AXIS_LEFT_Y, -1.0]])
+	_add_input("menu_down", [KEY_S, KEY_DOWN], [], [JOY_BUTTON_DPAD_DOWN], [[JOY_AXIS_LEFT_Y, 1.0]])
+	_add_input("menu_confirm", [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE], [], [JOY_BUTTON_A, JOY_BUTTON_START])
+	_add_input("menu_back", [KEY_BACKSPACE], [], [JOY_BUTTON_B])
 
 
 func _add_input(action: String, keys: Array, mouse_buttons: Array = [],

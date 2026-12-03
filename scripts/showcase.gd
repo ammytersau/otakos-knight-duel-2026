@@ -13,29 +13,36 @@ const DT := 1.0 / 60.0
 func run() -> void:
 	game.manual = true
 	game.ai_enabled = false
+	Fighter.pulse_override = 1.0
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	await _frames(5)
 
 	var p := game.player
 	var e := game.enemy
 
-	# 1. Rival winds up a heavy from the side it shows on the left; you guard it.
+	# 1. Match setup screen.
+	game.first_to = 5
+	game.to_menu()
+	game.step(0.0)
+	await _shot("01_match_setup")
+
+	# 2. Rival winds up a heavy from the side it shows on the left; you guard it.
 	_reset(Vector2i(4, 4), Vector2i(5, 4))
 	e.set_guard(Fighter.mirror(Fighter.G_LEFT))
 	p.set_guard(Fighter.G_LEFT)
 	e.try_heavy()
 	_step(0.35)
-	await _shot("01_incoming_heavy")
+	await _shot("02_incoming_heavy")
 
-	# 2. Parry window: the timer ring turns gold in the last 0.3 s.
+	# 3. Parry window: the timer ring turns gold in the last 0.3 s.
 	_reset(Vector2i(4, 4), Vector2i(5, 3))
 	e.set_guard(Fighter.mirror(Fighter.G_TOP))
 	p.set_guard(Fighter.G_RIGHT)
 	e.try_light()
 	_step(Fighter.LIGHT_WINDUP - 0.2)
-	await _shot("02_parry_window")
+	await _shot("03_parry_window")
 
-	# 3. Parry: heavy into the incoming attack during the window.
+	# 4. Parry: heavy into the incoming attack during the window.
 	_reset(Vector2i(6, 3), Vector2i(7, 3))
 	e.set_guard(Fighter.mirror(Fighter.G_RIGHT))
 	e.try_heavy()
@@ -43,16 +50,14 @@ func run() -> void:
 	p.set_guard(Fighter.G_RIGHT)
 	p.try_heavy()
 	_step(0.12)
-	await _shot("03_parry")
+	await _shot("04_parry")
 
-	# 4. Shoulder bash with the battle cry.
+	# 5. Shoulder bash knock-back (speech bubble hidden for this shot).
 	_reset(Vector2i(3, 3), Vector2i(5, 3))
 	p.try_bash()
-	_step(0.25)
-	await _shot("04_shoulder_bash")
-
-	# 5. ...and the knock-back that follows.
-	_step(0.2)
+	_step(Fighter.BASH_WINDUP_TIME + 0.05)
+	p.clear_shout()
+	e.clear_shout()
 	await _shot("05_bashed")
 
 	# 6. Guard break, then a throw into the wall.
@@ -64,45 +69,35 @@ func run() -> void:
 	_step(0.1)
 	await _shot("07_wall_splat")
 
-	# 8. Rival bashes you (shows its bubble too), with the controller HUD.
-	_reset(Vector2i(5, 5), Vector2i(7, 4))
+	# 8. Controller HUD while the rival winds up a light.
+	_reset(Vector2i(5, 5), Vector2i(6, 4))
 	game.using_pad = true
-	e.try_bash()
-	_step(0.2)
-	await _shot("08_rival_bash_controller_hud")
+	e.set_guard(Fighter.mirror(Fighter.G_RIGHT))
+	p.set_guard(Fighter.G_TOP)
+	e.try_light()
+	_step(0.15)
+	await _shot("08_controller_hud")
 	game.using_pad = false
 
-	# 9. Victory screen.
+	# 9. Winning the deciding round of a first-to-1 match.
+	game.first_to = 1
 	_reset(Vector2i(4, 3), Vector2i(5, 3))
 	e.hp = 5.0
 	e.set_guard(Fighter.G_LEFT)
 	p.set_guard(Fighter.G_TOP)
 	p.try_heavy()
 	_step(Fighter.HEAVY_WINDUP + 0.05)
+	_step(Game.ROUND_OVER_TIME + 0.05)
 	await _shot("09_victory")
 
 	get_tree().quit()
 
 
+## Start a fresh match, skip the round intro and place the knights.
 func _reset(pc: Vector2i, ec: Vector2i) -> void:
-	game.game_over = false
-	game.result_text = ""
-	for f: Fighter in [game.player, game.enemy]:
-		f.hp = Fighter.MAX_HP
-		f.stamina = Fighter.MAX_STAMINA
-		f.iframes = 0.0
-		f.move_cd = 0.0
-		f.chain_timer = 0.0
-		f.chain_idx = 0
-		f._enter(Fighter.S.IDLE, 0.0)
-		f.guard = Fighter.G_TOP
-	game.player.cell = pc
-	game.enemy.cell = ec
-	game.player.position = game.cell_to_world(pc)
-	game.enemy.position = game.cell_to_world(ec)
-	for c in game.get_children():
-		if c is FloatText:
-			c.queue_free()
+	game.start_match()
+	game.reset_fighters(pc, ec)
+	game.phase = Game.Phase.FIGHT
 	game.step(0.0)
 
 
